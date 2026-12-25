@@ -69,7 +69,15 @@ class BrainTests(unittest.TestCase):
 
         self.assertEqual(decision.intent, "animal")
 
-    def test_group_message_can_stay_quiet(self):
+    def test_how_are_you_is_mood_not_a_bare_question(self):
+        decision = reaction_engine.evaluate(
+            "Как дела?",
+            user_id="1",
+            peer_id="1",
+            is_direct_message=True,
+        )
+
+        self.assertEqual(decision.intent, "mood")
         decision = reaction_engine.evaluate(
             "сегодня просто сижу",
             user_id="3",

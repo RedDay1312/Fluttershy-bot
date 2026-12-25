@@ -439,20 +439,27 @@ class IntentClassifier:
                 scores[intent_name] = score
                 matched[intent_name] = matches
 
-        # Вопросительный знак — дополнительный признак вопроса.
-        if "?" in text or "？" in text:
+        # Знак вопроса и вопросительное слово не должны
+        # перебивать уже узнанное намерение: «как дела?»,
+        # «как тебя зовут?».
+        specific = any(
+            score >= 0.5
+            for name, score in scores.items()
+            if name != "question"
+        )
+
+        if ("?" in text or "？" in text) and not specific:
 
             scores["question"] = scores.get("question", 0) + 0.8
             matched.setdefault("question", []).append("?")
 
-        # Вопросительные слова в начале сообщения.
         question_words = {
             "почему", "зачем", "когда", "где",
             "кто", "что", "как", "сколько",
             "какой", "какая", "какие"
         }
 
-        if words[0] in question_words:
+        if not specific and words and words[0] in question_words:
 
             scores["question"] = scores.get("question", 0) + 0.5
             matched.setdefault("question", []).append(words[0])
