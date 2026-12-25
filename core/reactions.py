@@ -123,7 +123,10 @@ class ReactionEngine:
         try:
             result = classify_intent(text)
 
-            intent = getattr(result, "intent", "unknown")
+            intent = getattr(result, "name", None)
+
+            if intent is None:
+                intent = getattr(result, "intent", "unknown")
 
             if hasattr(intent, "value"):
                 intent = intent.value

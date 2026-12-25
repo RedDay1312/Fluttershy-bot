@@ -122,6 +122,13 @@ PLAN_MARKERS = [
     "в будущем хочу",
 ]
 
+NAME_MARKERS = [
+    "меня зовут",
+    "моё имя",
+    "мое имя",
+    "зови меня",
+]
+
 
 # ============================================================
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -495,6 +502,35 @@ class LearningEngine:
             )
         ]
 
+    def extract_name(self, text: str):
+
+        marker = find_marker(
+            text,
+            NAME_MARKERS
+        )
+
+        if not marker:
+            return []
+
+        value = extract_after_marker(
+            text,
+            marker
+        )
+
+        if is_too_vague(value):
+            return []
+
+        return [
+            LearnedFact(
+                category="name",
+                value=value,
+                importance=5,
+                confidence=0.95,
+                source=text,
+                created_at=time.time(),
+            )
+        ]
+
     # --------------------------------------------------------
     # ПОЛНЫЙ АНАЛИЗ СООБЩЕНИЯ
     # --------------------------------------------------------
@@ -509,11 +545,12 @@ class LearningEngine:
             return []
 
         extractors = [
+            self.extract_name,
+            self.extract_pets,
             self.extract_dislikes,
             self.extract_interests,
             self.extract_personal,
             self.extract_family,
-            self.extract_pets,
             self.extract_experience,
             self.extract_plans,
         ]

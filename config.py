@@ -1,15 +1,37 @@
+import os
 
 # ==========================================
 # FLUTTERSHY AI — CONFIGURATION
 # ==========================================
 
-# ВКонтакте
-VK_TOKEN = "YOUR_VK_GROUP_TOKEN"
+def _token() -> str:
+    return os.getenv("VK_TOKEN", "").strip()
 
-# Разрешённые беседы
-ALLOWED_PEER_IDS = [
-    2000000003
-]
+
+def _peer_ids() -> list[int]:
+    raw = os.getenv("VK_PEER_IDS", "").strip()
+
+    if not raw:
+        return []
+
+    peers = []
+
+    for part in raw.split(","):
+        part = part.strip()
+
+        if part:
+            peers.append(int(part))
+
+    return peers
+
+
+# Токен сообщества. Предпочтительно через переменную VK_TOKEN,
+# чтобы секрет не попал в репозиторий.
+VK_TOKEN = _token() or "YOUR_VK_GROUP_TOKEN"
+
+# Пустой список — отвечать во всех беседах и в личке.
+# Ограничить: VK_PEER_IDS="2000000003,2000000007"
+ALLOWED_PEER_IDS = _peer_ids()
 
 # Имя персонажа
 BOT_NAME = "Флаттершай"

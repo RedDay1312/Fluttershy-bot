@@ -1,10 +1,9 @@
-
 import asyncio
 import inspect
+import os
 import random
-import time
-
-from vkbottle import Bot, Message
+import re
+import sys
 
 from config import (
     VK_TOKEN,
@@ -14,7 +13,7 @@ from config import (
     MIN_REPLY_DELAY,
     MAX_REPLY_DELAY,
     DUPLICATE_PROTECTION,
-    IGNORE_OWN_MESSAGES if False else BOT_NAME
+    IGNORE_OWN_MESSAGES,
 )
 
 from core.dialogue import generate_response
@@ -25,98 +24,57 @@ from core.personality import personality_engine
 from core.reactions import reaction_engine
 
 
-# ==========================================
-# ИНИЦИАЛИЗАЦИЯ
-# ==========================================
+def log(message):
+    print(f"[FLUTTERSHY] {message}", flush=True)
 
-if not VK_TOKEN or VK_TOKEN == "YOUR_VK_GROUP_TOKEN":
-    raise RuntimeError(
-        "Не указан VK_TOKEN в config.py!"
+
+processed_messages = set()
+MAX_PROCESSED_MESSAGES = 5000
+logged_skips = set()
+
+
+def visible_text(text: str) -> str:
+    """Превращает упоминания ВК вида [id1|Имя] в видимое имя."""
+
+    return re.sub(
+        r"\[(?:id|club|public)\d+\|([^\]]+)\]",
+        r"\1",
+        text or "",
     )
 
-bot = Bot(token=VK_TOKEN)
 
-print("[FLUTTERSHY] Инициализация завершена.")
-
-# Кэш имён пользователей
-username_cache = {}
-
-# Защита от повторной обработки сообщений
-processed_messages = set()
-
-# Максимальный размер кэша
-MAX_PROCESSED_MESSAGES = 5000
-
-
-# ==========================================
-# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
-# ==========================================
-
-def log(message):
-    print(f"[FLUTTERSHY] {message}")
-
-
-def remember_processed(message_id):
+def remember_processed(message_key):
     if not DUPLICATE_PROTECTION:
         return False
 
-    if message_id is None:
+    if message_key is None:
         return False
 
-    message_id = str(message_id)
+    message_key = str(message_key)
 
-    if message_id in processed_messages:
+    if message_key in processed_messages:
         return True
 
-    processed_messages.add(message_id)
+    processed_messages.add(message_key)
 
     if len(processed_messages) > MAX_PROCESSED_MESSAGES:
         processed_messages.clear()
-        processed_messages.add(message_id)
+        processed_messages.add(message_key)
 
     return False
 
 
-async def get_username(user_id):
-    user_id = int(user_id)
+def chat_allowed(peer_id: int, user_id: int) -> bool:
+    if peer_id == user_id:
+        return True
 
-    if user_id in username_cache:
-        return username_cache[user_id]
+    if not ALLOWED_PEER_IDS:
+        return True
 
-    try:
-        users = await bot.api.users.get(
-            user_ids=[user_id]
-        )
+    return peer_id in ALLOWED_PEER_IDS
 
-        if users:
-            user = users[0]
-
-            username = (
-                f"{user.first_name} {user.last_name}"
-            ).strip()
-
-            username_cache[user_id] = username
-            return username
-
-    except Exception as error:
-        log(f"Не удалось получить имя пользователя: {error}")
-
-    username_cache[user_id] = str(user_id)
-    return str(user_id)
-
-
-# ==========================================
-# СОВМЕСТИМЫЙ ВЫЗОВ МОДУЛЕЙ
-# ==========================================
 
 def call_compatible(function, values, fallback_args=None):
-    """
-    Передаёт аргументы функции по названиям параметров.
-
-    Это позволяет подключать модули с разными вариантами
-    названий аргументов без изменения их исходного кода.
-    """
-
     aliases = {
         "peer_id": ("peer_id", "chat_id", "conversation_id"),
         "user_id": ("user_id", "uid", "vk_user_id"),
@@ -128,7 +86,6 @@ def call_compatible(function, values, fallback_args=None):
     try:
         signature = inspect.signature(function)
         parameters = signature.parameters
-
         kwargs = {}
 
         for key, value in values.items():
@@ -145,15 +102,11 @@ def call_compatible(function, values, fallback_args=None):
             if parameter.default is inspect.Parameter.empty
             and parameter.kind in (
                 inspect.Parameter.POSITIONAL_ONLY,
-                inspect.Parameter.POSITIONAL_OR_KEYWORD
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
             )
         ]
 
-        if all(
-            parameter.name in kwargs
-            or parameter.kind == inspect.Parameter.POSITIONAL_ONLY
-            for parameter in required
-        ):
+        if all(parameter.name in kwargs for parameter in required):
             return function(**kwargs)
 
     except (TypeError, ValueError):
@@ -165,42 +118,26 @@ def call_compatible(function, values, fallback_args=None):
     return function()
 
 
-# ==========================================
-# ПАМЯТЬ
-# ==========================================
-
 def save_user_message(
     user_id,
     peer_id,
     username,
     text,
     intent="unknown",
-    emotion="neutral"
+    emotion="neutral",
 ):
     try:
-        memory.save_user(
-            user_id,
-            username
-        )
-
-        memory.update_username(
-            user_id,
-            username
-        )
-
-        memory.increment_interactions(
-            user_id
-        )
-
+        memory.save_user(user_id, username)
+        memory.update_username(user_id, username)
+        memory.increment_interactions(user_id)
         memory.save_message(
             user_id,
             "user",
             text,
             peer_id=str(peer_id),
             intent=intent,
-            emotion=emotion
+            emotion=emotion,
         )
-
     except Exception as error:
         log(f"Ошибка сохранения сообщения: {error}")
 
@@ -210,7 +147,7 @@ def save_bot_message(
     peer_id,
     text,
     intent="unknown",
-    emotion="neutral"
+    emotion="neutral",
 ):
     try:
         memory.save_message(
@@ -219,38 +156,34 @@ def save_bot_message(
             text,
             peer_id=str(peer_id),
             intent=intent,
-            emotion=emotion
+            emotion=emotion,
         )
-
     except Exception as error:
         log(f"Ошибка сохранения ответа: {error}")
 
 
-# ==========================================
-# ОБУЧЕНИЕ НА СООБЩЕНИЯХ
-# ==========================================
-
 def learn_from_user_message(text, user_id, username):
     try:
-        call_compatible(
+        result = call_compatible(
             learn_from_message,
             {
                 "text": text,
                 "user_id": user_id,
-                "username": username
+                "username": username,
             },
-            fallback_args=[text, user_id]
+            fallback_args=[user_id, text, username],
         )
+
+        if isinstance(result, list):
+            return result
 
     except Exception as error:
         log(f"Ошибка обучения: {error}")
 
+    return []
 
-# ==========================================
-# КОНТЕКСТ РАЗГОВОРА
-# ==========================================
 
-def add_user_context(peer_id, user_id, text):
+def add_user_context(peer_id, user_id, text, intent="unknown", emotion="neutral"):
     try:
         call_compatible(
             add_context_message,
@@ -258,21 +191,17 @@ def add_user_context(peer_id, user_id, text):
                 "peer_id": peer_id,
                 "user_id": user_id,
                 "role": "user",
-                "text": text
+                "text": text,
+                "intent": intent,
+                "emotion": emotion,
             },
-            fallback_args=[
-                peer_id,
-                user_id,
-                "user",
-                text
-            ]
+            fallback_args=[peer_id, user_id, "user", text],
         )
-
     except Exception as error:
         log(f"Ошибка сохранения контекста: {error}")
 
 
-def add_bot_context(peer_id, user_id, text):
+def add_bot_context(peer_id, user_id, text, intent="unknown", emotion="neutral"):
     try:
         call_compatible(
             add_context_message,
@@ -280,215 +209,296 @@ def add_bot_context(peer_id, user_id, text):
                 "peer_id": peer_id,
                 "user_id": user_id,
                 "role": "assistant",
-                "text": text
+                "text": text,
+                "intent": intent,
+                "emotion": emotion,
             },
-            fallback_args=[
-                peer_id,
-                user_id,
-                "assistant",
-                text
-            ]
+            fallback_args=[peer_id, user_id, "assistant", text],
         )
-
     except Exception as error:
         log(f"Ошибка сохранения контекста бота: {error}")
 
 
-# ==========================================
-# ОБРАБОТКА СООБЩЕНИЙ
-# ==========================================
+def replied_to_community(message) -> bool:
+    reply = getattr(message, "reply_message", None)
 
-@bot.on.message()
-async def handle_message(message: Message):
+    if not reply:
+        return False
+
+    if isinstance(reply, dict):
+        from_id = reply.get("from_id")
+    else:
+        from_id = getattr(reply, "from_id", None)
 
     try:
-        user_id = getattr(message, "from_id", None)
-        peer_id = getattr(message, "peer_id", None)
-        text = getattr(message, "text", "") or ""
+        return int(from_id) < 0
+    except (TypeError, ValueError):
+        return False
 
-        # Неизвестный отправитель
-        if user_id is None or peer_id is None:
-            return
 
-        user_id = int(user_id)
-        peer_id = int(peer_id)
+def consider_message(text, user_id, peer_id, username, private=False, addressed_extra=False):
+    """
+    Общая цепочка: реакция, память, обучение, ответ.
+    Возвращает (текст ответа или None, decision).
+    """
 
-        # Игнорирование сообщений самого сообщества
-        if user_id < 0:
-            return
+    decision = reaction_engine.evaluate(
+        text=text,
+        user_id=user_id,
+        peer_id=peer_id,
+        is_own_message=False,
+        is_direct_message=private or addressed_extra,
+    )
 
-        # Разрешённые беседы
-        if ALLOWED_PEER_IDS and peer_id not in ALLOWED_PEER_IDS:
-            return
+    facts = learn_from_user_message(text, user_id, username)
 
-        # Игнорирование собственных сообщений
-        if IGNORE_OWN_MESSAGES and user_id == getattr(
-            bot.api,
-            "group_id",
-            -999999999
-        ):
-            return
+    save_user_message(
+        user_id,
+        peer_id,
+        username,
+        text,
+        decision.intent,
+        decision.emotion,
+    )
 
-        # Защита от повторной обработки
-        message_id = getattr(message, "id", None)
-
-        if remember_processed(message_id):
-            return
-
-        # Пустые сообщения
-        if not text.strip():
-            return
-
-        # Слишком длинные сообщения
-        if len(text) > MAX_MESSAGE_LENGTH:
-            return
-
-        username = await get_username(user_id)
-
-        # ======================================
-        # АНАЛИЗ РЕАКЦИИ
-        # ======================================
-
-        is_private = peer_id == user_id
-
-        decision = reaction_engine.evaluate(
-            text=text,
-            user_id=user_id,
-            peer_id=peer_id,
-            is_own_message=False,
-            is_direct_message=is_private
-        )
-
-        # ======================================
-        # СОХРАНЕНИЕ И ОБУЧЕНИЕ
-        # ======================================
-
-        save_user_message(
-            user_id,
-            peer_id,
-            username,
-            text,
-            decision.intent,
-            decision.emotion
-        )
-
-        learn_from_user_message(
-            text,
-            user_id,
-            username
-        )
-
-        # Настроение и отношения обновляются
+    try:
         personality_engine.update_from_interaction(
             user_id=user_id,
             text=text,
             intent=decision.intent,
-            emotion=decision.emotion
+            emotion=decision.emotion,
         )
-
-        # Сохраняем контекст даже тогда,
-        # когда Флаттершай решила промолчать
-        add_user_context(
-            peer_id,
-            user_id,
-            text
-        )
-
-        log(
-            f"{username}: {text[:80]} "
-            f"| intent={decision.intent} "
-            f"| emotion={decision.emotion} "
-            f"| reply={decision.should_reply}"
-        )
-
-        # ======================================
-        # РЕШЕНИЕ НЕ ОТВЕЧАТЬ
-        # ======================================
-
-        if not decision.should_reply:
-            return
-
-        # ======================================
-        # ГЕНЕРАЦИЯ ОТВЕТА
-        # ======================================
-
-        response = generate_response(
-            text=text,
-            user_id=str(user_id),
-            username=username
-        )
-
-        if not response:
-            return
-
-        response = str(response).strip()
-
-        if not response:
-            return
-
-        if len(response) > MAX_MESSAGE_LENGTH:
-            response = response[:MAX_MESSAGE_LENGTH]
-
-        # ======================================
-        # ЗАДЕРЖКА
-        # ======================================
-
-        delay = decision.delay
-
-        delay = max(
-            MIN_REPLY_DELAY,
-            min(MAX_REPLY_DELAY, delay)
-        )
-
-        await asyncio.sleep(delay)
-
-        # ======================================
-        # ОТПРАВКА
-        # ======================================
-
-        await message.answer(response)
-
-        # ======================================
-        # СОХРАНЕНИЕ ОТВЕТА
-        # ======================================
-
-        save_bot_message(
-            user_id,
-            peer_id,
-            response,
-            decision.intent,
-            decision.emotion
-        )
-
-        add_bot_context(
-            peer_id,
-            user_id,
-            response
-        )
-
-        log(
-            f"{BOT_NAME}: {response[:100]}"
-        )
-
     except Exception as error:
-        log(f"Критическая ошибка обработки сообщения: {error}")
+        log(f"Ошибка характера: {error}")
 
+    add_user_context(
+        peer_id,
+        user_id,
+        text,
+        decision.intent,
+        decision.emotion,
+    )
 
-# ==========================================
-# ИНФОРМАЦИЯ О БОТЕ
-# ==========================================
+    log(
+        f"{username}: {text[:80]} "
+        f"| intent={decision.intent} "
+        f"| emotion={decision.emotion} "
+        f"| reply={decision.should_reply} "
+        f"| why={decision.reason}"
+    )
+
+    if not decision.should_reply:
+        return None, decision
+
+    try:
+        style = personality_engine.get_response_style(user_id)
+    except Exception:
+        style = None
+
+    response = generate_response(
+        text=text,
+        user_id=str(user_id),
+        username=username,
+        peer_id=str(peer_id),
+        style=style,
+        new_facts=facts,
+    )
+
+    if not response or not str(response).strip():
+        return None, decision
+
+    response = str(response).strip()
+
+    if len(response) > MAX_MESSAGE_LENGTH:
+        response = response[:MAX_MESSAGE_LENGTH]
+
+    save_bot_message(
+        user_id,
+        peer_id,
+        response,
+        decision.intent,
+        decision.emotion,
+    )
+
+    add_bot_context(
+        peer_id,
+        user_id,
+        response,
+        decision.intent,
+        decision.emotion,
+    )
+
+    log(f"{BOT_NAME}: {response[:120]}")
+
+    return response, decision
+
 
 def get_bot_statistics():
     try:
         return {
             "reactions": reaction_engine.get_statistics(),
             "personality": personality_engine.get_debug_info(),
-            "database": memory.get_statistics()
+            "database": memory.get_statistics(),
         }
-
     except Exception as error:
         log(f"Ошибка получения статистики: {error}")
         return {}
 
 
-log("Обработчик сообщений зарегистрирован.")
+def run_console():
+    log("Консоль без ВК. /stats — состояние, /quit — выход.")
+    user_id = "console"
+    peer_id = "console"
+    username = "друг"
+
+    while True:
+        try:
+            text = input("> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+
+        if text in ("/quit", "/exit", "выход"):
+            break
+
+        if text == "/stats":
+            print(get_bot_statistics())
+            continue
+
+        if not text:
+            continue
+
+        response, _decision = consider_message(
+            text,
+            user_id,
+            peer_id,
+            username,
+            private=True,
+        )
+
+        if response:
+            print(f"{BOT_NAME}: {response}")
+        else:
+            print(f"{BOT_NAME}: ...")
+
+
+def token_is_missing(token: str) -> bool:
+    token = (token or "").strip()
+    return (not token) or token.startswith("YOUR_")
+
+
+def run_vk():
+    token = os.getenv("VK_TOKEN", "").strip() or VK_TOKEN
+
+    if token_is_missing(token):
+        raise SystemExit(
+            "Не указан токен сообщества.\n"
+            "Задай переменную VK_TOKEN или VK_TOKEN в config.py.\n"
+            "Проверить характер без ВК: python bot.py --console"
+        )
+
+    try:
+        from vkbottle.bot import Bot, Message
+    except ImportError:
+        from vkbottle import Bot, Message
+
+    bot = Bot(token=token)
+    username_cache = {}
+
+    async def get_username(user_id):
+        user_id = int(user_id)
+
+        if user_id in username_cache:
+            return username_cache[user_id]
+
+        try:
+            users = await bot.api.users.get(user_ids=[user_id])
+
+            if users:
+                user = users[0]
+                username = f"{user.first_name} {user.last_name}".strip()
+                username_cache[user_id] = username
+                return username
+
+        except Exception as error:
+            log(f"Не удалось получить имя пользователя: {error}")
+
+        username_cache[user_id] = str(user_id)
+        return str(user_id)
+
+    @bot.on.message()
+    async def handle_message(message: Message):
+        try:
+            user_id = getattr(message, "from_id", None)
+            peer_id = getattr(message, "peer_id", None)
+            text = visible_text(getattr(message, "text", "") or "")
+
+            if user_id is None or peer_id is None:
+                return
+
+            user_id = int(user_id)
+            peer_id = int(peer_id)
+
+            if IGNORE_OWN_MESSAGES and user_id < 0:
+                return
+
+            if not chat_allowed(peer_id, user_id):
+                if peer_id not in logged_skips:
+                    logged_skips.add(peer_id)
+                    log(
+                        f"Пропускаю беседу {peer_id}: её нет в VK_PEER_IDS. "
+                        "Добавь этот id, если бот должен там отвечать."
+                    )
+                return
+
+            message_key = getattr(message, "conversation_message_id", None)
+            message_key = message_key or getattr(message, "id", None)
+
+            if remember_processed(f"{peer_id}:{message_key}"):
+                return
+
+            if not text.strip():
+                return
+
+            if len(text) > MAX_MESSAGE_LENGTH:
+                return
+
+            username = await get_username(user_id)
+            private = peer_id == user_id
+
+            response, decision = consider_message(
+                text,
+                user_id,
+                peer_id,
+                username,
+                private=private,
+                addressed_extra=replied_to_community(message),
+            )
+
+            if not response:
+                return
+
+            delay = getattr(decision, "delay", 1.2) or 1.2
+            delay = max(MIN_REPLY_DELAY, min(MAX_REPLY_DELAY, delay))
+
+            await asyncio.sleep(delay)
+            await message.answer(response)
+
+        except Exception as error:
+            log(f"Критическая ошибка обработки сообщения: {error}")
+
+    peers = ", ".join(str(peer) for peer in ALLOWED_PEER_IDS) or "все"
+    log(f"Слушаю ВК. Беседы: {peers}. Личные сообщения включены.")
+    bot.run_forever()
+
+
+def main():
+    if "--console" in sys.argv:
+        run_console()
+        return
+
+    run_vk()
+
+
+if __name__ == "__main__":
+    main()

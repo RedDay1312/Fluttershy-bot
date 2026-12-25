@@ -96,7 +96,21 @@ class PersonalityEngine:
         return max(minimum, min(maximum, float(value)))
 
     def change(self, target, key, amount):
-        target[key] = self.clamp(target[key] + amount)
+        if isinstance(target, dict):
+            if key not in target:
+                return
+
+            target[key] = self.clamp(target[key] + amount)
+            return
+
+        if not hasattr(target, key):
+            return
+
+        setattr(
+            target,
+            key,
+            self.clamp(getattr(target, key) + amount)
+        )
 
     def get_relationship_object(self, user_id):
         user_id = str(user_id)
@@ -113,7 +127,7 @@ class PersonalityEngine:
     def load_relationship(self, user_id):
         try:
             raw = memory.get_preference(
-                int(user_id),
+                user_id,
                 self.RELATIONSHIP_KEY
             )
 
@@ -140,7 +154,7 @@ class PersonalityEngine:
             state = self.get_relationship_object(user_id)
 
             memory.set_preference(
-                int(user_id),
+                user_id,
                 self.RELATIONSHIP_KEY,
                 json.dumps(state.to_dict(), ensure_ascii=False)
             )
@@ -184,7 +198,7 @@ class PersonalityEngine:
 
             elif intent == "sadness":
                 self.change(self.mood, "happiness", -0.015)
-                self.change(self.mood, "sensitivity", 0.0)
+                self.change(self.mood, "anxiety", 0.02)
 
             elif intent == "joke":
                 self.change(self.mood, "happiness", 0.025)

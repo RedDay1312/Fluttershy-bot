@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 
 from core.intents import classify_intent
 from core.nlp import analyze_sentiment, clean_text
+from core.context import get_conversation_context, is_short_reply
+from core.memory import memory
 
 
 # ============================================================
@@ -207,6 +209,46 @@ EMOTION_DIALOGUES = {
 }
 
 
+FOLLOWUP_LINES = {
+    "yes": [
+        "Хорошо... Я рада, что мы поняли друг друга.",
+        "М-м, поняла. Тогда давай так и сделаем.",
+        "Хи-хи, ладно. Мне приятно, что ты не против.",
+    ],
+    "no": [
+        "Ох, хорошо. Не буду настаивать.",
+        "Поняла... Тогда не будем этого делать.",
+        "Ничего страшного. Скажи, как тебе удобнее.",
+    ],
+    "unsure": [
+        "Ничего, можно не решать прямо сейчас.",
+        "Хм... Давай подумаем вместе, без спешки.",
+        "Я тоже иногда не знаю, что ответить. Это нормально.",
+    ],
+}
+
+
+NAME_QUESTIONS = (
+    "как меня зовут",
+    "помнишь меня",
+    "ты меня помнишь",
+    "мое имя",
+    "моё имя",
+    "как мое имя",
+    "как моё имя",
+)
+
+
+YES_WORDS = {
+    "да", "ага", "угу", "конечно", "точно",
+    "давай", "хорошо", "ладно", "ок", "окей", "верно",
+}
+
+NO_WORDS = {
+    "нет", "неа", "нельзя", "против",
+}
+
+
 # ============================================================
 # СОСТОЯНИЕ ДИАЛОГА
 # ============================================================
@@ -329,6 +371,181 @@ class DialogueEngine:
         return response
 
     # --------------------------------------------------------
+    # ПАМЯТЬ И ХАРАКТЕР В РЕПЛИКЕ
+    # --------------------------------------------------------
+
+    @staticmethod
+    def fact_text(item) -> tuple[str, str]:
+
+        if isinstance(item, dict):
+            category = str(item.get("category") or "")
+            value = item.get("value") or item.get("fact") or ""
+            return category, str(value).strip()
+
+        return "", ""
+
+    @staticmethod
+    def prettify(category: str, value: str) -> str:
+
+        value = value.strip()
+
+        if category == "pet" and ": " in value:
+            _marker, rest = value.split(": ", 1)
+            rest = rest.strip()
+
+            if rest:
+                value = rest
+
+        if category in ("name", "pet") and value:
+            return value[:1].upper() + value[1:]
+
+        return value
+
+    def acknowledge(self, item) -> str:
+
+        category, value = self.fact_text(item)
+        value = self.prettify(category, value)
+
+        if not value:
+            return ""
+
+        lines = {
+            "name": f"Приятно познакомиться, {value}.",
+            "interest": f"Ой... тебе нравится {value}? Я это запомню.",
+            "dislike": f"Поняла. {value} тебе не по душе — не буду на этом настаивать.",
+            "pet": f"О-о, питомец! {value}. Расскажешь о нём ещё?",
+            "plan": f"Звучит бережно. {value} — я тихонько буду держать за тебя кулачки.",
+            "personal": f"Спасибо, что рассказал. {value}.",
+            "family": f"Семья — это важно. {value}.",
+            "experience": f"Хм... {value}. Хорошо, что у тебя это есть.",
+        }
+
+        return lines.get(category, "")
+
+    def recall_line(self, item) -> str:
+
+        category, value = self.fact_text(item)
+        value = self.prettify(category, value)
+
+        if not value:
+            return ""
+
+        lines = {
+            "name": f"Я помню, что тебя зовут {value}.",
+            "interest": f"Кстати... ты ведь любишь {value}.",
+            "dislike": f"И я помню, что тебе не нравится {value}.",
+            "pet": f"Как там твой питомец? Ты рассказывал: {value}.",
+            "plan": f"Ты ведь собирался: {value}. Получилось?",
+            "personal": f"Ты говорил мне: {value}. Я это помню.",
+            "family": f"Ты упоминал семью — {value}.",
+            "experience": f"Ты как-то говорил: {value}.",
+        }
+
+        return lines.get(category, "")
+
+    def remember_about(self, user_id: str, username: str) -> str:
+
+        try:
+            facts = memory.get_facts(user_id, limit=12)
+        except Exception:
+            facts = []
+
+        for fact in facts:
+            category, value = self.fact_text(fact)
+
+            if category == "name" and value:
+                name = self.prettify(category, value)
+                return f"Тебя зовут {name}. Я запомнила."
+
+        if username and not str(username).isdigit():
+            first = str(username).split()[0]
+
+            if first and first.lower() not in ("друг", "пользователь"):
+                return (
+                    f"Кажется, тебя зовут {first}. "
+                    "Если я ошиблась — поправь меня, пожалуйста."
+                )
+
+        return (
+            "Ох... Кажется, ты ещё не говорил, как тебя зовут. "
+            "Если хочешь, я запомню."
+        )
+
+    def weave_known_fact(self, user_id: str) -> str:
+
+        try:
+            facts = memory.get_facts(user_id, limit=6)
+        except Exception:
+            return ""
+
+        if not facts:
+            return ""
+
+        used = self.used_responses[str(user_id) + ":facts"]
+
+        fresh = [
+            fact for fact in facts
+            if self.fact_text(fact)[1] not in used
+        ]
+
+        pool = fresh or facts
+        fact = random.choice(pool)
+        _, value = self.fact_text(fact)
+
+        if value:
+            used.append(value)
+
+        return self.recall_line(fact)
+
+    def followup_kind(self, cleaned: str) -> str:
+
+        if any(phrase in cleaned for phrase in (
+            "не знаю",
+            "хз",
+            "может быть",
+            "возможно",
+            "наверное",
+        )):
+            return "unsure"
+
+        words = set(cleaned.split())
+
+        if words & YES_WORDS or cleaned in YES_WORDS:
+            return "yes"
+
+        if words & NO_WORDS or cleaned in NO_WORDS:
+            return "no"
+
+        return "unsure"
+
+    def apply_style(self, response: str, style: dict | None) -> str:
+
+        if not style or not response:
+            return response
+
+        try:
+            shyness = float(style.get("shyness", 0))
+            energy = float(style.get("energy", 1))
+        except (TypeError, ValueError):
+            return response
+
+        if (
+            shyness > 0.72
+            and random.random() < 0.34
+            and not response.startswith(("О", "Х", "М"))
+        ):
+            response = "Ох... " + response[0].lower() + response[1:]
+
+        if (
+            energy < 0.28
+            and "тихая" not in response
+            and random.random() < 0.5
+        ):
+            response += " Я сегодня немного тихая..."
+
+        return response
+
+    # --------------------------------------------------------
     # ГЕНЕРАЦИЯ ОТВЕТА
     # --------------------------------------------------------
 
@@ -336,14 +553,17 @@ class DialogueEngine:
         self,
         text: str,
         user_id: str,
-        username: str = ""
+        username: str = "",
+        peer_id: str | None = None,
+        style: dict | None = None,
+        new_facts: list | None = None,
     ) -> str:
 
         user_id = str(user_id)
 
         state = self.get_state(user_id)
 
-        cleaned = clean_text(text)
+        cleaned = clean_text(text).replace("ё", "е")
 
         intent_result = classify_intent(cleaned)
 
@@ -353,7 +573,6 @@ class DialogueEngine:
 
         emotion = sentiment["emotion"]
 
-        # Сохраняем сообщение в краткосрочной памяти.
         state.history.append({
             "role": "user",
             "text": text,
@@ -362,42 +581,99 @@ class DialogueEngine:
             "timestamp": time.time(),
         })
 
-        # Выбираем реплику.
-        response = self.choose_response(
-            intent,
-            user_id
-        )
+        ctx = None
 
-        # Учитываем эмоциональное состояние.
-        response = self.maybe_add_emotion(
-            response,
-            emotion
-        )
+        if peer_id is not None:
+            try:
+                ctx = get_conversation_context(str(peer_id), user_id)
+            except Exception:
+                ctx = None
 
-        # Иногда Флаттершай задаёт встречный вопрос.
-        curiosity = self.personality["curiosity"]
+        asks_name = any(phrase in cleaned for phrase in NAME_QUESTIONS)
 
-        if (
-            random.random() < curiosity * 0.15
+        pending = bool(ctx and ctx.get("pending_question"))
+
+        use_follow = (
+            pending
+            and is_short_reply(text)
             and intent in (
-                "animal",
-                "food",
+                "unknown",
+                "agreement",
+                "disagreement",
                 "positive_statement",
                 "negative_statement",
-                "unknown",
             )
+        )
+
+        if asks_name:
+            response = self.remember_about(user_id, username)
+
+        elif use_follow:
+            kind = self.followup_kind(cleaned)
+            response = random.choice(FOLLOWUP_LINES[kind])
+
+        else:
+            response = self.choose_response(intent, user_id)
+
+            response = self.maybe_add_emotion(response, emotion)
+
+            curiosity = self.personality["curiosity"]
+
+            if (
+                random.random() < curiosity * 0.15
+                and not response.endswith("?")
+                and intent in (
+                    "animal",
+                    "food",
+                    "positive_statement",
+                    "negative_statement",
+                    "unknown",
+                )
+            ):
+                extra_questions = [
+                    "А что ты сам об этом думаешь?",
+                    "Расскажешь мне немного больше?",
+                    "А почему ты так считаешь?",
+                    "Мне интересно узнать подробности...",
+                ]
+
+                response += " " + random.choice(extra_questions)
+
+        if new_facts:
+            note = self.acknowledge(new_facts[0])
+
+            if note and note not in response:
+                response = f"{response} {note}".strip()
+
+        elif (
+            not asks_name
+            and not use_follow
+            and intent in (
+                "greeting",
+                "mood",
+                "unknown",
+                "animal",
+                "positive_statement",
+            )
+            and random.random() < 0.42
         ):
+            note = self.weave_known_fact(user_id)
 
-            extra_questions = [
-                "А что ты сам об этом думаешь?",
-                "Расскажешь мне немного больше?",
-                "А почему ты так считаешь?",
-                "Мне интересно узнать подробности...",
-            ]
+            if note and note not in response:
+                response = f"{response} {note}".strip()
 
-            response += " " + random.choice(extra_questions)
+        if (
+            intent == "greeting"
+            and username
+            and not str(username).isdigit()
+        ):
+            first = str(username).split()[0]
 
-        # Обновляем состояние.
+            if first and first.lower() not in response.lower() and random.random() < 0.55:
+                response = f"{first}... {response}"
+
+        response = self.apply_style(response, style)
+
         state.last_response = response
         state.last_intent = intent
         state.last_interaction = time.time()
@@ -460,11 +736,17 @@ dialogue_engine = DialogueEngine()
 def generate_response(
     text: str,
     user_id: str,
-    username: str = ""
+    username: str = "",
+    peer_id: str | None = None,
+    style: dict | None = None,
+    new_facts: list | None = None,
 ) -> str:
 
     return dialogue_engine.respond(
         text=text,
         user_id=user_id,
-        username=username
+        username=username,
+        peer_id=peer_id,
+        style=style,
+        new_facts=new_facts,
     )
