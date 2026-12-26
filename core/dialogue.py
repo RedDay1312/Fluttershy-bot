@@ -529,23 +529,36 @@ class DialogueEngine:
 
         try:
             shyness = float(style.get("shyness", 0))
-            energy = float(style.get("energy", 1))
+            confidence = float(style.get("confidence", 0.35))
+            energy = float(style.get("energy", 0.75))
+            playfulness = float(style.get("playfulness", 0.45))
         except (TypeError, ValueError):
             return response
 
-        if (
-            shyness > 0.72
-            and random.random() < 0.34
-            and not response.startswith(("О", "Х", "М"))
-        ):
-            response = "Ох... " + response[0].lower() + response[1:]
+        # Робость проявляется иногда, а не превращает каждую реплику
+        # в бесконечные «Ох...» и многоточия.
+        already_soft = response.lstrip().startswith(
+            ("Ох", "Ой", "Эм", "М-м", "Н-ну", "Хм")
+        )
+        if shyness > 0.78 and not already_soft and random.random() < 0.12:
+            response = random.choice(("Эм... ", "Н-ну... ")) + response[0].lower() + response[1:]
 
+        # При хорошем настроении допускается немного больше живости,
+        # но шутливость не добавляется к грустным или серьёзным ответам.
         if (
-            energy < 0.28
-            and "тихая" not in response
-            and random.random() < 0.5
+            playfulness > 0.68
+            and energy > 0.45
+            and random.random() < 0.07
+            and not response.endswith(("!", "?"))
         ):
-            response += " Я сегодня немного тихая..."
+            response += " Надеюсь, я не слишком увлеклась."
+
+        # Усталость влияет на лаконичность, а не добавляет одну и ту же
+        # фразу о том, что персонаж устала.
+        if energy < 0.22 and len(response) > 180:
+            sentences = response.split(". ")
+            if len(sentences) > 1:
+                response = ". ".join(sentences[:2]).rstrip()
 
         return response
 
