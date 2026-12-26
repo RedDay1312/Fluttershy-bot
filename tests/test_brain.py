@@ -273,6 +273,29 @@ class BrainTests(unittest.TestCase):
         self.assertNotEqual(first, "Первый ответ.")
         self.assertEqual(second, "Второй ответ.")
 
+
+    def test_signature_does_not_mistake_general_animal_kindness_for_cruelty(self):
+        engine = SignatureLineEngine()
+        reply = engine.apply(
+            response="Согласна, животных нужно беречь.",
+            text="Животных нельзя обижать.",
+            intent="agreement",
+            user_id="signature-general-kindness",
+        )
+
+        self.assertEqual(reply, "Согласна, животных нужно беречь.")
+
+    def test_signature_does_not_trigger_on_negated_abuse(self):
+        engine = SignatureLineEngine()
+        reply = engine.apply(
+            response="Хорошо, я тебя поняла.",
+            text="Никто не обижает котёнка.",
+            intent="unknown",
+            user_id="signature-negated-abuse",
+        )
+
+        self.assertEqual(reply, "Хорошо, я тебя поняла.")
+
     def test_signature_line_ignores_unrelated_messages(self):
         engine = SignatureLineEngine()
         reply = engine.apply(
