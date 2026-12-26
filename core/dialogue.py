@@ -14,6 +14,7 @@ from core.nlp import analyze_sentiment, clean_text
 from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
+from core.conversation_analyzer import contextual_reply
 
 
 # ============================================================
@@ -623,12 +624,22 @@ class DialogueEngine:
             )
         )
 
+        smart_reply = contextual_reply(
+            text=text,
+            history=list(state.history)[:-1],
+            username=username,
+            emotion=emotion,
+        )
+
         if asks_name:
             response = self.remember_about(user_id, username)
 
         elif use_follow:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
+
+        elif smart_reply:
+            response = smart_reply
 
         else:
             response = self.choose_response(intent, user_id)
