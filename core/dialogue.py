@@ -188,7 +188,8 @@ DIALOGUES = {
 }
 
 
-DIALOGUES.update(EXTRA_DIALOGUES)
+for _intent, _lines in EXTRA_DIALOGUES.items():
+    DIALOGUES.setdefault(_intent, []).extend(_lines)
 
 
 # ============================================================
