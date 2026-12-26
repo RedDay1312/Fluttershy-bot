@@ -626,11 +626,13 @@ class DialogueEngine:
             )
         )
 
-        mlp_reply = contextual_mlp_reply(
-            text=text,
-            history=list(state.history)[:-1],
-            user_id=user_id,
-        )
+        mlp_reply = None
+        if not asks_name and not use_follow:
+            mlp_reply = contextual_mlp_reply(
+                text=text,
+                history=list(state.history)[:-1],
+                user_id=user_id,
+            )
 
         smart_reply = contextual_reply(
             text=text,
