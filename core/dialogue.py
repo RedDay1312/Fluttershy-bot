@@ -19,6 +19,7 @@ from core.voice import voice_engine
 from core.mlp_conversations import contextual_mlp_reply
 from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
+from core.people import people_engine
 
 
 # ============================================================
@@ -269,7 +270,7 @@ class DialogueState:
     user_id: str
 
     history: deque = field(
-        default_factory=lambda: deque(maxlen=12)
+        default_factory=lambda: deque(maxlen=24)
     )
 
     last_response: str = ""
@@ -604,6 +605,13 @@ class DialogueEngine:
             "timestamp": time.time(),
         })
 
+        person = people_engine.apply(
+            text=text,
+            username=username,
+            user_id=user_id,
+            history=list(state.history)[:-1],
+        )
+
         ctx = None
 
         if peer_id is not None:
@@ -643,7 +651,10 @@ class DialogueEngine:
             emotion=emotion,
         )
 
-        if asks_name:
+        if person.get("mode") == "replace" and person.get("line") and not asks_name:
+            response = person["line"]
+
+        elif asks_name:
             response = self.remember_about(user_id, username)
 
         elif use_follow:
@@ -743,6 +754,13 @@ class DialogueEngine:
             text=text,
             user_id=user_id,
         )
+
+        if (
+            person.get("mode") == "aside"
+            and person.get("line")
+            and person["line"] not in response
+        ):
+            response = f"{response} {person['line']}".strip()
 
         response = self.apply_style(response, style)
 

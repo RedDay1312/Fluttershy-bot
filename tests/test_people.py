@@ -1,0 +1,58 @@
+import unittest
+
+from core.people import find_people, find_speaker, people_engine
+from core.dialogue import generate_response
+
+
+class PeopleTests(unittest.TestCase):
+
+    def test_kuvano_is_loved_by_name(self):
+        reply = generate_response("кто такой Кувано?", "1", "Аня", peer_id="1")
+        lowered = reply.lower()
+        self.assertTrue("кувано" in lowered or "александр" in lowered)
+        self.assertTrue("люб" in lowered or "лучш" in lowered or "дорог" in lowered)
+
+    def test_two_alexeys_are_not_merged(self):
+        self.assertEqual(find_people("алексей"), [])
+        self.assertEqual(find_speaker("Алексей").get("id") if find_speaker("Алексей") else None, None)
+        abiyukov = find_people("Алексей Абиюков опять пишет")
+        clown = find_people("Алексей Чигарев упал с уницикла")
+        self.assertEqual(abiyukov[0]["id"], "abiyukov")
+        self.assertEqual(clown[0]["id"], "chigarev")
+
+    def test_holyshev_money_and_harm_are_not_encouraged(self):
+        money = people_engine.apply("Хольшев, скинь денег", username="Аня", user_id="m")
+        harm = people_engine.apply("Хольшев опять про избиение", username="Аня", user_id="h")
+        self.assertIn("не да", money["line"].lower())
+        self.assertTrue("страш" in harm["line"].lower() or "не говори" in harm["line"].lower())
+
+    def test_pronoun_keeps_last_person(self):
+        history = [{"role": "user", "text": "Вчера видела Кувано"}]
+        reply = people_engine.apply("а он?", username="Аня", user_id="p", history=history)
+        self.assertEqual(reply["mode"], "replace")
+        self.assertIn("Александр", reply["line"])
+
+    def test_unknown_person_is_not_invented(self):
+        reply = people_engine.apply("кто такой Вася Пупкин", username="Аня", user_id="u")
+        self.assertIn("не знаю", reply["line"].lower())
+        self.assertNotIn("клоун", reply["line"].lower())
+
+    def test_speaker_aside_mentions_anime_for_turlybekov(self):
+        reply = generate_response(
+            "привет",
+            "77",
+            "Алдияр Турлыбеков",
+            peer_id="77",
+        )
+        self.assertTrue("аниме" in reply.lower() or "алдияр" in reply.lower())
+
+    def test_yeleusizov_support_and_kaburdaev_stays_nonexplicit(self):
+        sad = people_engine.apply("Ернур опять ноет", username="Аня", user_id="e")
+        shy = people_engine.apply("Таулан Кабурдаев", username="Аня", user_id="t")
+        self.assertTrue("жал" in sad["line"].lower() or "тяжел" in sad["line"].lower())
+        self.assertTrue("неловк" in shy["line"].lower())
+        self.assertNotIn("секс", shy["line"].lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
