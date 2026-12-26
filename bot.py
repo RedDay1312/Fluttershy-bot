@@ -4,6 +4,7 @@ import os
 import random
 import re
 import sys
+from collections import OrderedDict
 
 from config import (
     VK_TOKEN,
@@ -29,7 +30,9 @@ def log(message):
     print(f"[FLUTTERSHY] {message}", flush=True)
 
 
-processed_messages = set()
+# OrderedDict сохраняет порядок вставки — вытесняем самые старые ключи,
+# а не очищаем всю защиту от дублей разом.
+processed_messages = OrderedDict()
 MAX_PROCESSED_MESSAGES = 5000
 logged_skips = set()
 
@@ -54,13 +57,14 @@ def remember_processed(message_key):
     message_key = str(message_key)
 
     if message_key in processed_messages:
+        # Перемещаем в конец как недавно увиденный.
+        processed_messages.move_to_end(message_key)
         return True
 
-    processed_messages.add(message_key)
+    processed_messages[message_key] = None
 
-    if len(processed_messages) > MAX_PROCESSED_MESSAGES:
-        processed_messages.clear()
-        processed_messages.add(message_key)
+    while len(processed_messages) > MAX_PROCESSED_MESSAGES:
+        processed_messages.popitem(last=False)
 
     return False
 
@@ -517,13 +521,16 @@ def run_vk():
                 await message.answer(action_response)
                 return
 
-            response, decision = consider_message(
+            # Тяжёлая синхронная цепочка (SQLite, NLP, диалог) — в отдельном
+            # потоке, иначе event loop ВК «затупает» на каждом сообщении.
+            response, decision = await asyncio.to_thread(
+                consider_message,
                 text,
                 user_id,
                 peer_id,
                 username,
-                private=private,
-                addressed_extra=replied_to_community(message),
+                private,
+                replied_to_community(message),
             )
 
             if not response:

@@ -1,17 +1,30 @@
-
 # =====================================================
 # FLUTTERSHY AI — NATURAL LANGUAGE PROCESSING
 # =====================================================
 
 import re
-import pymorphy3
 
 from functools import lru_cache
 from difflib import SequenceMatcher
 
+try:
+    from config import USE_MORPHOLOGY
+except ImportError:
+    USE_MORPHOLOGY = True
 
-# Инициализация морфологического анализатора
-morph = pymorphy3.MorphAnalyzer()
+# Ленивая инициализация: MorphAnalyzer тяжёлый и блокировал импорт.
+_morph = None
+
+
+def _get_morph():
+    global _morph
+
+    if _morph is None:
+        import pymorphy3
+
+        _morph = pymorphy3.MorphAnalyzer()
+
+    return _morph
 
 
 # =====================================================
@@ -50,7 +63,7 @@ def tokenize(text: str) -> list[str]:
     return re.findall(
         r"[а-яёa-z0-9]+",
         text,
-        flags=re.IGNORECASE
+        flags=re.IGNORECASE,
     )
 
 
@@ -66,8 +79,11 @@ def get_lemma(word: str) -> str:
 
     word = word.lower()
 
+    if not USE_MORPHOLOGY:
+        return word
+
     try:
-        parsed = morph.parse(word)[0]
+        parsed = _get_morph().parse(word)[0]
         return parsed.normal_form
 
     except Exception:
@@ -97,8 +113,11 @@ def get_part_of_speech(word: str) -> str:
     Определяет часть речи.
     """
 
+    if not USE_MORPHOLOGY:
+        return "UNKNOWN"
+
     try:
-        parsed = morph.parse(word)[0]
+        parsed = _get_morph().parse(word)[0]
         return parsed.tag.POS or "UNKNOWN"
 
     except Exception:
@@ -112,15 +131,26 @@ def analyze_words(text: str) -> list[dict]:
 
     result = []
 
-    for word in tokenize(text):
+    if not USE_MORPHOLOGY:
+        for word in tokenize(text):
+            result.append({
+                "word": word,
+                "lemma": word,
+                "pos": "UNKNOWN",
+                "score": 1.0,
+            })
+        return result
 
+    morph = _get_morph()
+
+    for word in tokenize(text):
         parsed = morph.parse(word)[0]
 
         result.append({
             "word": word,
             "lemma": parsed.normal_form,
             "pos": parsed.tag.POS or "UNKNOWN",
-            "score": parsed.score
+            "score": parsed.score,
         })
 
     return result
@@ -139,7 +169,6 @@ def extract_keywords(text: str) -> list[str]:
     keywords = []
 
     for item in analyze_words(text):
-
         if item["pos"] in ("NOUN", "ADJF", "VERB", "INFN"):
             keywords.append(item["lemma"])
 
@@ -158,14 +187,14 @@ def similarity(a: str, b: str) -> float:
     return SequenceMatcher(
         None,
         a.lower(),
-        b.lower()
+        b.lower(),
     ).ratio()
 
 
 def find_similar_word(
     word: str,
     vocabulary: list[str],
-    threshold: float = 0.84
+    threshold: float = 0.84,
 ) -> str | None:
     """
     Ищет наиболее похожее слово в словаре.
@@ -175,7 +204,6 @@ def find_similar_word(
     best_score = 0.0
 
     for candidate in vocabulary:
-
         score = similarity(word, candidate)
 
         if score > best_score:
@@ -205,7 +233,6 @@ def contains_phrase(text: str, phrase: str) -> bool:
         return False
 
     for i in range(len(text_words) - len(phrase_words) + 1):
-
         fragment = text_words[
             i:i + len(phrase_words)
         ]
@@ -232,7 +259,7 @@ POSITIVE_WORDS = {
     "обожать",
     "спасибо",
     "красивый",
-    "замечательный"
+    "замечательный",
 }
 
 NEGATIVE_WORDS = {
@@ -247,7 +274,7 @@ NEGATIVE_WORDS = {
     "одинокий",
     "устать",
     "обидеть",
-    "раздражать"
+    "раздражать",
 }
 
 
@@ -276,7 +303,7 @@ def analyze_sentiment(text: str) -> dict:
         "score": score,
         "emotion": emotion,
         "positive_words": positive,
-        "negative_words": negative
+        "negative_words": negative,
     }
 
 
@@ -296,5 +323,5 @@ def analyze_text(text: str) -> dict:
         "lemmas": lemmatize(text),
         "keywords": extract_keywords(text),
         "sentiment": analyze_sentiment(text),
-        "words_analysis": analyze_words(text)
+        "words_analysis": analyze_words(text),
     }
