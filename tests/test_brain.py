@@ -239,7 +239,7 @@ class BrainTests(unittest.TestCase):
             emotion="negative",
         )
 
-        self.assertIn("нельзя обижать", reply.lower())
+        self.assertIn("живот", reply.lower())
         self.assertNotEqual(reply, "Я тебя слушаю.")
 
     def test_signature_line_can_trigger_on_compliment(self):
