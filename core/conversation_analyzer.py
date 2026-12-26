@@ -93,7 +93,6 @@ def contextual_reply(text, history, username="", emotion="neutral"):
     ctx = analyze_context(text, history)
     normalized = normalize(text)
     previous = ctx["previous_assistant"]
-    previous_text = normalize(previous.get("text", "")) if previous else ""
     previous_raw = str(previous.get("text", "")).strip() if previous else ""
 
     if normalized in {"а ты", "а ты?", "а у тебя", "а у тебя?", "а сам", "а сама"}:
