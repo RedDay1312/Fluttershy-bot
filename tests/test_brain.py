@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 from core.dialogue import generate_response
 from core.learning import learn_from_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
+from core.voice import VoiceEngine
 
 
 class BrainTests(unittest.TestCase):
@@ -99,6 +101,36 @@ class BrainTests(unittest.TestCase):
         self.assertIn(decision.intent, ("unknown", "positive_statement", "negative_statement"))
         self.assertIsInstance(decision.should_reply, bool)
 
+
+
+    def test_voice_engine_changes_repeated_replies(self):
+        voice = VoiceEngine()
+        with patch("core.voice.random.random", return_value=1.0):
+            first = voice.enhance(
+                response="Хм, я тебя слушаю.",
+                text="Расскажу тебе одну историю.",
+                intent="unknown",
+                user_id="voice-test",
+            )
+            second = voice.enhance(
+                response="Хм, я тебя слушаю.",
+                text="Расскажу тебе одну историю.",
+                intent="unknown",
+                user_id="voice-test",
+            )
+        self.assertNotEqual(first, second)
+
+    def test_voice_engine_has_topic_specific_followups(self):
+        voice = VoiceEngine()
+        voice._topic_question = lambda _text: ("Как его зовут?",)
+        with patch("core.voice.random.random", return_value=0.0):
+            reply = voice.enhance(
+                response="Они такие замечательные.",
+                text="У меня дома живёт кот.",
+                intent="animal",
+                user_id="topic-test",
+            )
+        self.assertIn("Как его зовут?", reply)
 
 if __name__ == "__main__":
     unittest.main()
