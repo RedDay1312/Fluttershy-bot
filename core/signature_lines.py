@@ -45,7 +45,7 @@ SUCCESS_WORDS = (
 
 SIGNATURE_LINES = {
     "protection": (
-        "Пожалуйста, прекрати. Я не люблю ссориться, но нельзя обижать тех, кто не может защититься сам.",
+        "Пожалуйста, прекрати. Я не люблю ссориться, но нельзя обижать животных — они не могут защитить себя сами.",
         "Я могу быть тихой, но не стану молчать, когда причиняют боль животным. Пожалуйста, остановись.",
         "Нет... Так нельзя. Животные тоже чувствуют страх и боль. Им нужна забота, а не жестокость.",
     ),
@@ -132,7 +132,11 @@ class SignatureLineEngine:
         if intent == "sadness" or (intent == "negative_statement" and emotion == "negative"):
             return "comfort", 0.22, False
 
-        if intent == "positive_statement" or self._contains(normalized, SUCCESS_WORDS):
+        if intent == "positive_statement" or (
+            intent not in {"sadness", "negative_statement"}
+            and emotion != "negative"
+            and self._contains(normalized, SUCCESS_WORDS)
+        ):
             return "celebration", 0.18, False
 
         return None
