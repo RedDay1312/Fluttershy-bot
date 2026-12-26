@@ -18,6 +18,7 @@ from core.conversation_analyzer import contextual_reply
 from core.voice import voice_engine
 from core.mlp_conversations import contextual_mlp_reply
 from core.signature_lines import signature_line_engine
+from core.episode_quotes import episode_quote_engine
 
 
 # ============================================================
@@ -735,6 +736,12 @@ class DialogueEngine:
             intent=intent,
             user_id=user_id,
             emotion=emotion,
+        )
+
+        response = episode_quote_engine.apply(
+            response=response,
+            text=text,
+            user_id=user_id,
         )
 
         response = self.apply_style(response, style)
