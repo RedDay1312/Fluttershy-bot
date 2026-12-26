@@ -1,4 +1,3 @@
-
 import json
 import random
 import time
@@ -28,7 +27,7 @@ class RelationshipState:
             "fear": self.fear,
             "annoyance": self.annoyance,
             "interactions": self.interactions,
-            "last_interaction": self.last_interaction
+            "last_interaction": self.last_interaction,
         }
 
     @classmethod
@@ -42,7 +41,7 @@ class RelationshipState:
             "fear",
             "annoyance",
             "interactions",
-            "last_interaction"
+            "last_interaction",
         ):
             if key in data:
                 setattr(state, key, data[key])
@@ -70,7 +69,7 @@ class PersonalityEngine:
             "curiosity": PERSONALITY.get("curiosity", 0.80),
             "sociability": PERSONALITY.get("sociability", 0.75),
             "sensitivity": PERSONALITY.get("sensitivity", 0.90),
-            "playfulness": PERSONALITY.get("playfulness", 0.45)
+            "playfulness": PERSONALITY.get("playfulness", 0.45),
         }
 
         self.mood = {
@@ -79,7 +78,7 @@ class PersonalityEngine:
             "anxiety": 0.20,
             "energy": 0.75,
             "loneliness": 0.15,
-            "confidence": self.base["confidence"]
+            "confidence": self.base["confidence"],
         }
 
         self.relationships = {}
@@ -109,7 +108,7 @@ class PersonalityEngine:
         setattr(
             target,
             key,
-            self.clamp(getattr(target, key) + amount)
+            self.clamp(getattr(target, key) + amount),
         )
 
     def get_relationship_object(self, user_id):
@@ -128,12 +127,14 @@ class PersonalityEngine:
         try:
             raw = memory.get_preference(
                 user_id,
-                self.RELATIONSHIP_KEY
+                self.RELATIONSHIP_KEY,
             )
 
             if not raw:
                 return RelationshipState()
 
+            # set_preference уже делает json.dumps; get_preference — json.loads.
+            # Раньше сюда попадала дважды сериализованная строка — разворачиваем.
             if isinstance(raw, str):
                 data = json.loads(raw)
             else:
@@ -153,10 +154,12 @@ class PersonalityEngine:
         try:
             state = self.get_relationship_object(user_id)
 
+            # Передаём dict: memory.set_preference сам сериализует в JSON.
+            # Раньше вызывали json.dumps здесь → в БД лежала строка в кавычках.
             memory.set_preference(
                 user_id,
                 self.RELATIONSHIP_KEY,
-                json.dumps(state.to_dict(), ensure_ascii=False)
+                state.to_dict(),
             )
 
         except Exception as error:
@@ -272,7 +275,7 @@ class PersonalityEngine:
         user_id,
         text="",
         intent=None,
-        emotion=None
+        emotion=None,
     ):
         self.update_mood(emotion, intent)
         self.update_relationship(user_id, intent, emotion)
@@ -325,7 +328,7 @@ class PersonalityEngine:
             self.mood["confidence"] = approach(
                 self.mood["confidence"],
                 self.base["confidence"],
-                0.08
+                0.08,
             )
 
             # Без общения одиночество постепенно увеличивается
@@ -375,7 +378,7 @@ class PersonalityEngine:
                 "happiness": self.mood["happiness"],
                 "anxiety": self.mood["anxiety"],
                 "energy": self.mood["energy"],
-                "loneliness": self.mood["loneliness"]
+                "loneliness": self.mood["loneliness"],
             }
 
     # ==========================================
@@ -446,7 +449,7 @@ class PersonalityEngine:
                 "mood": dict(self.mood),
                 "mood_description": self.get_mood_description(),
                 "relationships_count": len(self.relationships),
-                "base_personality": dict(self.base)
+                "base_personality": dict(self.base),
             }
 
 
