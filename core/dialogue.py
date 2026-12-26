@@ -632,14 +632,6 @@ class DialogueEngine:
             username=username,
             emotion=emotion,
         )
-        # Иногда Флаттершай сама подхватывает разговор о знакомых пони из
-        # Эквестрии. Движок учитывает формулировку и недавний контекст,
-        # но не реагирует на случайные упоминания обычных слов.
-        pony_response = pony_lore_engine.respond(
-            text=text,
-            user_id=user_id,
-            history=list(state.history)[:-1],
-        )
 
         if asks_name:
             response = self.remember_about(user_id, username)
@@ -653,6 +645,15 @@ class DialogueEngine:
 
         elif smart_reply:
             response = smart_reply
+
+        elif (pony_response := pony_lore_engine.respond(
+            text=text,
+            user_id=user_id,
+            history=list(state.history)[:-1],
+        )):
+            # Не перебиваем более важные ответы и реагируем на тему MLP
+            # только тогда, когда дошла очередь до обычной реплики.
+            response = pony_response
 
         else:
             response = self.choose_response(intent, user_id)
