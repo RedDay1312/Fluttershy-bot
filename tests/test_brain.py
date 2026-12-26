@@ -7,6 +7,7 @@ from core.learning import learn_from_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.voice import VoiceEngine
+from core.mlp_conversations import MLPConversationEngine
 
 
 class BrainTests(unittest.TestCase):
@@ -169,6 +170,60 @@ class BrainTests(unittest.TestCase):
         reply = handle_action_command("!обнять Пинки Пай", user_id="wrong-target")
         self.assertIsNotNone(reply)
         self.assertIn("Флаттершай", reply)
+
+
+    def test_explicit_mlp_character_mention_gets_a_character_reply(self):
+        engine = MLPConversationEngine()
+        reply = engine.respond("Мне нравится Твайлайт, она такая умная.", user_id="mlp-explicit")
+
+        self.assertIsNotNone(reply)
+        self.assertIn("Твайлайт", reply)
+
+    def test_mlp_followup_uses_the_previous_pony_context(self):
+        engine = MLPConversationEngine()
+        history = [
+            {"role": "user", "text": "Я недавно пересматривал серию про Рэйнбоу Дэш."}
+        ]
+        reply = engine.respond(
+            "А почему она так любит соревнования?",
+            history=history,
+            user_id="mlp-followup",
+        )
+
+        self.assertIsNotNone(reply)
+        self.assertIn("Рэйнбоу", reply)
+
+    def test_mlp_theme_can_trigger_an_occasional_story(self):
+        engine = MLPConversationEngine()
+        with patch("core.mlp_conversations.random.random", return_value=0.0):
+            reply = engine.respond("Сегодня пересматривал MLP и вспомнил Эквестрию.", user_id="mlp-theme")
+
+        self.assertIsNotNone(reply)
+        self.assertTrue(reply.strip())
+
+    def test_mlp_context_does_not_match_the_word_ponimayu(self):
+        engine = MLPConversationEngine()
+        reply = engine.respond("Я понимаю, что ты имеешь в виду.", user_id="mlp-false-positive")
+
+        self.assertIsNone(reply)
+
+    def test_ordinary_theme_only_mentions_mlp_rarely(self):
+        engine = MLPConversationEngine()
+        with patch("core.mlp_conversations.random.random", return_value=0.0):
+            reply = engine.respond("Сегодня кормила соседских котят.", user_id="mlp-animal-theme")
+
+        self.assertIsNotNone(reply)
+        self.assertTrue(reply.strip())
+
+    def test_mlp_story_cooldown_prevents_constant_insertions(self):
+        engine = MLPConversationEngine()
+        explicit = engine.respond("Расскажи о Твайлайт.", user_id="mlp-cooldown")
+        self.assertIsNotNone(explicit)
+
+        with patch("core.mlp_conversations.random.random", return_value=0.0):
+            reply = engine.respond("Я люблю спорт и соревнования.", user_id="mlp-cooldown")
+
+        self.assertIsNone(reply)
 
     def test_unknown_action_is_not_consumed(self):
         self.assertIsNone(handle_action_command("!несуществующаякоманда", user_id="x"))
