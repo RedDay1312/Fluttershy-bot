@@ -13,6 +13,8 @@ from core.intents import classify_intent
 from core.nlp import analyze_sentiment, clean_text
 from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
+from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
+from core.conversation_analyzer import contextual_reply
 
 
 # ============================================================
@@ -187,6 +189,10 @@ DIALOGUES = {
 }
 
 
+for _intent, _lines in EXTRA_DIALOGUES.items():
+    DIALOGUES.setdefault(_intent, []).extend(_lines)
+
+
 # ============================================================
 # РЕАКЦИИ НА ЭМОЦИИ
 # ============================================================
@@ -291,7 +297,7 @@ class DialogueEngine:
         self.states = {}
 
         self.used_responses = defaultdict(
-            lambda: deque(maxlen=5)
+            lambda: deque(maxlen=10)
         )
 
     # --------------------------------------------------------
@@ -525,23 +531,36 @@ class DialogueEngine:
 
         try:
             shyness = float(style.get("shyness", 0))
-            energy = float(style.get("energy", 1))
+            confidence = float(style.get("confidence", 0.35))
+            energy = float(style.get("energy", 0.75))
+            playfulness = float(style.get("playfulness", 0.45))
         except (TypeError, ValueError):
             return response
 
-        if (
-            shyness > 0.72
-            and random.random() < 0.34
-            and not response.startswith(("О", "Х", "М"))
-        ):
-            response = "Ох... " + response[0].lower() + response[1:]
+        # Робость проявляется иногда, а не превращает каждую реплику
+        # в бесконечные «Ох...» и многоточия.
+        already_soft = response.lstrip().startswith(
+            ("Ох", "Ой", "Эм", "М-м", "Н-ну", "Хм")
+        )
+        if shyness > 0.78 and not already_soft and random.random() < 0.12:
+            response = random.choice(("Эм... ", "Н-ну... ")) + response[0].lower() + response[1:]
 
+        # При хорошем настроении допускается немного больше живости,
+        # но шутливость не добавляется к грустным или серьёзным ответам.
         if (
-            energy < 0.28
-            and "тихая" not in response
-            and random.random() < 0.5
+            playfulness > 0.68
+            and energy > 0.45
+            and random.random() < 0.07
+            and not response.endswith(("!", "?"))
         ):
-            response += " Я сегодня немного тихая..."
+            response += " Надеюсь, я не слишком увлеклась."
+
+        # Усталость влияет на лаконичность, а не добавляет одну и ту же
+        # фразу о том, что персонаж устала.
+        if energy < 0.22 and len(response) > 180:
+            sentences = response.split(". ")
+            if len(sentences) > 1:
+                response = ". ".join(sentences[:2]).rstrip()
 
         return response
 
@@ -605,6 +624,13 @@ class DialogueEngine:
             )
         )
 
+        smart_reply = contextual_reply(
+            text=text,
+            history=list(state.history)[:-1],
+            username=username,
+            emotion=emotion,
+        )
+
         if asks_name:
             response = self.remember_about(user_id, username)
 
@@ -612,10 +638,19 @@ class DialogueEngine:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
 
+        elif smart_reply:
+            response = smart_reply
+
         else:
             response = self.choose_response(intent, user_id)
 
             response = self.maybe_add_emotion(response, emotion)
+
+            # Иногда Флаттершай подхватывает тему сообщения, а не только его тип.
+            if not response.rstrip().endswith("?") and random.random() < 0.32:
+                followup = contextual_followup(text)
+                if followup:
+                    response = response.rstrip() + " " + followup
 
             curiosity = self.personality["curiosity"]
 
