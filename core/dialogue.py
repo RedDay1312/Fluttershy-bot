@@ -649,7 +649,11 @@ class DialogueEngine:
         elif (pony_response := pony_lore_engine.respond(
             text=text,
             user_id=user_id,
-            history=list(state.history)[:-1],
+            history=(
+                ctx.get("history", [])[:-1]
+                if ctx and ctx.get("history")
+                else list(state.history)[:-1]
+            ),
         )):
             # Не перебиваем более важные ответы и реагируем на тему MLP
             # только тогда, когда дошла очередь до обычной реплики.
