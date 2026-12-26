@@ -9,6 +9,7 @@ from core.reactions import reaction_engine
 from core.voice import VoiceEngine
 from core.mlp_conversations import MLPConversationEngine
 from core.signature_lines import SignatureLineEngine
+from core.episode_quotes import EpisodeQuoteEngine
 
 
 class BrainTests(unittest.TestCase):
@@ -308,6 +309,61 @@ class BrainTests(unittest.TestCase):
         )
 
         self.assertEqual(reply, "Хорошо, я тебя слушаю.")
+
+    def test_episode_quote_matches_context_and_names_episode(self):
+        engine = EpisodeQuoteEngine()
+        with patch("core.episode_quotes.random.random", return_value=0.0):
+            reply = engine.apply(
+                response="Я тебя понимаю.",
+                text="Мне кажется, я бесполезен и ничего не могу изменить.",
+                user_id="episode-hurricane",
+            )
+
+        self.assertIn("Порой мне кажется", reply)
+        self.assertIn("Ураган Флаттершай", reply)
+
+    def test_episode_quote_uses_lesson_zero_for_dismissed_feelings(self):
+        engine = EpisodeQuoteEngine()
+        with patch("core.episode_quotes.random.random", return_value=0.0):
+            reply = engine.apply(
+                response="Это неприятно.",
+                text="Другие не воспринимают мои переживания всерьёз.",
+                user_id="episode-lesson-zero",
+            )
+
+        self.assertIn("переживаниям друга", reply)
+        self.assertIn("Нулевой урок", reply)
+
+    def test_episode_quote_can_be_requested_directly(self):
+        engine = EpisodeQuoteEngine()
+        reply = engine.apply(
+            response="Конечно, вот одна из моих любимых фраз:",
+            text="Флаттершай, скажи цитату из серии.",
+            user_id="episode-quote-request",
+        )
+
+        self.assertIn("«", reply)
+        self.assertIn("»", reply)
+        self.assertTrue(any(item["episode"] in reply for item in __import__(
+            "core.episode_quotes", fromlist=["EPISODE_QUOTES"]
+        ).EPISODE_QUOTES))
+
+    def test_episode_quote_cooldown_prevents_repeated_quotes(self):
+        engine = EpisodeQuoteEngine()
+        with patch("core.episode_quotes.random.random", return_value=0.0):
+            first = engine.apply(
+                response="Первый ответ.",
+                text="Я бесполезен и ничего не могу изменить.",
+                user_id="episode-quote-cooldown",
+            )
+            second = engine.apply(
+                response="Второй ответ.",
+                text="Я ничего не значу.",
+                user_id="episode-quote-cooldown",
+            )
+
+        self.assertNotEqual(first, "Первый ответ.")
+        self.assertEqual(second, "Второй ответ.")
 
 
 if __name__ == "__main__":
