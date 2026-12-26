@@ -8,6 +8,7 @@ from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.voice import VoiceEngine
 from core.mlp_conversations import MLPConversationEngine
+from core.signature_lines import SignatureLineEngine
 
 
 class BrainTests(unittest.TestCase):
@@ -227,6 +228,86 @@ class BrainTests(unittest.TestCase):
 
     def test_unknown_action_is_not_consumed(self):
         self.assertIsNone(handle_action_command("!несуществующаякоманда", user_id="x"))
+
+    def test_signature_protects_animals_from_cruelty(self):
+        engine = SignatureLineEngine()
+        reply = engine.apply(
+            response="Я тебя слушаю.",
+            text="Кто-то издевается над котёнком.",
+            intent="negative_statement",
+            user_id="signature-protection",
+            emotion="negative",
+        )
+
+        self.assertIn("живот", reply.lower())
+        self.assertNotEqual(reply, "Я тебя слушаю.")
+
+    def test_signature_line_can_trigger_on_compliment(self):
+        engine = SignatureLineEngine()
+        with patch("core.signature_lines.random.random", return_value=0.0):
+            reply = engine.apply(
+                response="Спасибо тебе.",
+                text="Ты очень милая, Флаттершай.",
+                intent="compliment",
+                user_id="signature-shy",
+            )
+
+        self.assertNotEqual(reply, "Спасибо тебе.")
+
+    def test_signature_line_cooldown_prevents_spam(self):
+        engine = SignatureLineEngine()
+        with patch("core.signature_lines.random.random", return_value=0.0):
+            first = engine.apply(
+                response="Первый ответ.",
+                text="Я люблю котиков.",
+                intent="animal",
+                user_id="signature-cooldown",
+            )
+            second = engine.apply(
+                response="Второй ответ.",
+                text="Я люблю собак.",
+                intent="animal",
+                user_id="signature-cooldown",
+            )
+
+        self.assertNotEqual(first, "Первый ответ.")
+        self.assertEqual(second, "Второй ответ.")
+
+
+    def test_signature_does_not_mistake_general_animal_kindness_for_cruelty(self):
+        engine = SignatureLineEngine()
+        with patch("core.signature_lines.random.random", return_value=1.0):
+            reply = engine.apply(
+                response="Согласна, животных нужно беречь.",
+                text="Животных нельзя обижать.",
+                intent="agreement",
+                user_id="signature-general-kindness",
+            )
+
+        self.assertEqual(reply, "Согласна, животных нужно беречь.")
+
+    def test_signature_does_not_trigger_on_negated_abuse(self):
+        engine = SignatureLineEngine()
+        with patch("core.signature_lines.random.random", return_value=1.0):
+            reply = engine.apply(
+                response="Хорошо, я тебя поняла.",
+                text="Никто не обижает котёнка.",
+                intent="unknown",
+                user_id="signature-negated-abuse",
+            )
+
+        self.assertEqual(reply, "Хорошо, я тебя поняла.")
+
+    def test_signature_line_ignores_unrelated_messages(self):
+        engine = SignatureLineEngine()
+        reply = engine.apply(
+            response="Хорошо, я тебя слушаю.",
+            text="Какой сегодня день?",
+            intent="question",
+            user_id="signature-neutral",
+        )
+
+        self.assertEqual(reply, "Хорошо, я тебя слушаю.")
 
 
 if __name__ == "__main__":

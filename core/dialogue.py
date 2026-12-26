@@ -17,6 +17,7 @@ from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 from core.conversation_analyzer import contextual_reply
 from core.voice import voice_engine
 from core.mlp_conversations import contextual_mlp_reply
+from core.signature_lines import signature_line_engine
 
 
 # ============================================================
@@ -726,6 +727,14 @@ class DialogueEngine:
             intent=intent,
             user_id=user_id,
             style=style,
+        )
+
+        response = signature_line_engine.apply(
+            response=response,
+            text=text,
+            intent=intent,
+            user_id=user_id,
+            emotion=emotion,
         )
 
         response = self.apply_style(response, style)
