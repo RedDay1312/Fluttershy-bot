@@ -149,6 +149,27 @@ class BrainTests(unittest.TestCase):
 
         self.assertEqual(len(set(replies)), 5)
 
+
+    def test_action_commands_require_fluttershy_name(self):
+        missing_name = handle_action_command("!чай", user_id="name-required")
+        self.assertIsNotNone(missing_name)
+        self.assertIn("Флаттершай", missing_name)
+
+        help_without_name = handle_action_command("!команды", user_id="name-required")
+        self.assertIsNotNone(help_without_name)
+        self.assertIn("Флаттершай", help_without_name)
+
+        self.assertTrue(handle_action_command("!чай Флаттершай", user_id="name-required"))
+        self.assertIn(
+            "Флаттершай",
+            handle_action_command("!команды Флаттершай", user_id="name-required"),
+        )
+
+    def test_action_commands_reject_another_character_name(self):
+        reply = handle_action_command("!обнять Пинки Пай", user_id="wrong-target")
+        self.assertIsNotNone(reply)
+        self.assertIn("Флаттершай", reply)
+
     def test_unknown_action_is_not_consumed(self):
         self.assertIsNone(handle_action_command("!несуществующаякоманда", user_id="x"))
 
