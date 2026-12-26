@@ -105,18 +105,19 @@ class BrainTests(unittest.TestCase):
 
     def test_voice_engine_changes_repeated_replies(self):
         voice = VoiceEngine()
-        first = voice.enhance(
-            response="Хм, я тебя слушаю.",
-            text="Расскажу тебе одну историю.",
-            intent="unknown",
-            user_id="voice-test",
-        )
-        second = voice.enhance(
-            response="Хм, я тебя слушаю.",
-            text="Расскажу тебе одну историю.",
-            intent="unknown",
-            user_id="voice-test",
-        )
+        with patch("core.voice.random.random", return_value=1.0):
+            first = voice.enhance(
+                response="Хм, я тебя слушаю.",
+                text="Расскажу тебе одну историю.",
+                intent="unknown",
+                user_id="voice-test",
+            )
+            second = voice.enhance(
+                response="Хм, я тебя слушаю.",
+                text="Расскажу тебе одну историю.",
+                intent="unknown",
+                user_id="voice-test",
+            )
         self.assertNotEqual(first, second)
 
     def test_voice_engine_has_topic_specific_followups(self):
