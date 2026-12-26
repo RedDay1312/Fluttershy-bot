@@ -3,12 +3,12 @@ import random
 import re
 import time
 
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from config import (
     BOT_NAME,
     BOT_ALIASES,
-    PASSIVE_REPLY_CHANCE,
     QUIET_HOURS,
     PERSONALITY
 )
@@ -47,6 +47,8 @@ class ReactionEngine:
 
         self.last_message_time = 0
         self.message_count = 0
+        self.peer_traffic = defaultdict(lambda: deque(maxlen=80))
+        self.peer_last_reply = {}
 
         self.personality = PERSONALITY
 
@@ -215,7 +217,7 @@ class ReactionEngine:
 
         last_time = self.user_cooldowns.get(key, 0)
 
-        return now - last_time < 3
+        return now - last_time < 90
 
     def set_cooldown(self, peer_id, user_id):
         self.user_cooldowns[(peer_id, user_id)] = time.time()
@@ -279,9 +281,16 @@ class ReactionEngine:
 
         self.last_message_time = now
         self.message_count += 1
+        traffic = self.peer_traffic[peer_id]
+        traffic.append(now)
+        while traffic and now - traffic[0] > 40:
+            traffic.popleft()
+        # Много сообщений за полминуты — она в толпе, а не в диалоге.
+        crowded = len(traffic) >= 8
 
         # Прямое обращение имеет высший приоритет
         if addressed:
+            self.peer_last_reply[peer_id] = now
             self.set_cooldown(peer_id, user_id)
 
             return ReactionDecision(
@@ -315,11 +324,20 @@ class ReactionEngine:
                 emotion
             )
 
-        # В тихие часы вмешиваемся реже
-        quiet_multiplier = 0.35 if self.is_quiet_hours() else 1.0
+        # После своей реплики она молчит, пока её снова не позовут.
+        since_reply = now - self.peer_last_reply.get(peer_id, 0)
+        if since_reply < (50 if crowded else 25):
+            return ReactionDecision(
+                False,
+                "peer_just_spoke",
+                intent,
+                emotion
+            )
 
-        # Базовая вероятность
-        chance = PASSIVE_REPLY_CHANCE * quiet_multiplier
+        # В тихие часы вмешиваемся реже.
+        # В толпе базовая вероятность маленькая: участник, а не ведущий.
+        quiet_multiplier = 0.35 if self.is_quiet_hours() else 1.0
+        chance = (0.045 if crowded else 0.11) * quiet_multiplier
 
         # Характер влияет на желание общаться
         sociability = self.personality.get(
@@ -337,37 +355,41 @@ class ReactionEngine:
 
         # Интересные для Флаттершай темы
         interesting_intents = {
-            "animal": 2.0,
-            "sadness": 1.8,
-            "help": 1.5,
-            "question": 1.15,
-            "joke": 1.1,
-            "invitation": 1.2
+            "animal": 2.2,
+            "sadness": 2.4,
+            "help": 2.0,
+            "question": 0.35,
+            "joke": 0.4,
+            "invitation": 0.7,
+            "greeting": 0.25,
+            "unknown": 0.45,
+            "agreement": 0.3,
+            "positive_statement": 0.4,
         }
 
-        chance *= interesting_intents.get(intent, 1.0)
+        chance *= interesting_intents.get(intent, 0.55)
 
         # Чувствительность к чужим переживаниям
         if emotion == "negative":
-            chance *= 1.25
+            chance *= 1.35
 
         elif emotion == "positive":
-            chance *= 1.05
+            chance *= 0.85
 
-        # Если сообщение является вопросом,
-        # шанс вмешательства немного повышается
+        # Чужой вопрос в общей беседе почти никогда не к ней.
         if self.is_question(text):
-            chance *= 1.15
+            chance *= 0.45
 
         # Уверенность классификатора
         if confidence < 0.25:
             chance *= 0.8
 
-        chance = max(0.0, min(0.85, chance))
+        chance = max(0.0, min(0.16 if crowded else 0.28, chance))
 
         # Случайное решение
         if random.random() < chance:
             self.set_cooldown(peer_id, user_id)
+            self.peer_last_reply[peer_id] = now
 
             return ReactionDecision(
                 True,
