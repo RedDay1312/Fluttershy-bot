@@ -15,6 +15,7 @@ from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 from core.conversation_analyzer import contextual_reply
+from core.voice import voice_engine
 
 
 # ============================================================
@@ -706,6 +707,14 @@ class DialogueEngine:
 
             if first and first.lower() not in response.lower() and random.random() < 0.55:
                 response = f"{first}... {response}"
+
+        response = voice_engine.enhance(
+            response=response,
+            text=text,
+            intent=intent,
+            user_id=user_id,
+            style=style,
+        )
 
         response = self.apply_style(response, style)
 
