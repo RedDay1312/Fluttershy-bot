@@ -294,13 +294,20 @@ class MLPConversationEngine:
                 if " " in alias_normalized:
                     matched = alias_normalized in normalized
                 else:
-                    # Для длинных корней учитываем русские падежные окончания,
-                    # короткие имена проверяем как отдельные слова.
-                    matched = any(
-                        token == alias_normalized
-                        or (len(alias_normalized) >= 5 and token.startswith(alias_normalized))
-                        for token in tokens
-                    )
+                    # «Луна» — ещё и обычное небесное тело: считаем её
+                    # именем персонажа только в контексте MLP или титула принцессы.
+                    if alias_normalized == "луна" and not (
+                        cls._is_mlp_context(text) or "принцесса" in tokens
+                    ):
+                        matched = False
+                    else:
+                        # Для длинных корней учитываем русские падежные окончания,
+                        # короткие имена проверяем как отдельные слова.
+                        matched = any(
+                            token == alias_normalized
+                            or (len(alias_normalized) >= 5 and token.startswith(alias_normalized))
+                            for token in tokens
+                        )
                 if matched:
                     found.append(character)
                     break
