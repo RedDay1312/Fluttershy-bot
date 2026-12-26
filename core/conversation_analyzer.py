@@ -94,6 +94,7 @@ def contextual_reply(text, history, username="", emotion="neutral"):
     normalized = normalize(text)
     previous = ctx["previous_assistant"]
     previous_text = normalize(previous.get("text", "")) if previous else ""
+    previous_raw = str(previous.get("text", "")).strip() if previous else ""
 
     if normalized in {"а ты", "а ты?", "а у тебя", "а у тебя?", "а сам", "а сама"}:
         return "Мне нравится спокойная обстановка, прогулки на природе и, конечно, заботиться о животных. А ещё я люблю, когда мои друзья чувствуют себя лучше."
@@ -108,7 +109,7 @@ def contextual_reply(text, history, username="", emotion="neutral"):
             return "Хм... Я так подумала из-за того, что ты написал чуть раньше. Но могу ошибаться — расскажешь, как ты сам это видишь?"
         return "Хороший вопрос... Можешь уточнить, о чём именно ты спрашиваешь?"
 
-    if ctx["is_short"] and (ctx["is_yes"] or ctx["is_no"]) and previous_text.endswith("?"):
+    if ctx["is_short"] and (ctx["is_yes"] or ctx["is_no"]) and previous_raw.endswith(("?", "？")):
         if ctx["is_no"]:
             return "Хорошо, я не буду настаивать. Спасибо, что ответил."
         return "Хорошо, тогда я тебя поняла. ♡"
