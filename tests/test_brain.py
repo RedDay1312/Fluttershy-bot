@@ -7,6 +7,7 @@ from core.learning import learn_from_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.voice import VoiceEngine
+from core.pony_lore import PonyLoreEngine
 
 
 class BrainTests(unittest.TestCase):
@@ -169,6 +170,68 @@ class BrainTests(unittest.TestCase):
         reply = handle_action_command("!обнять Пинки Пай", user_id="wrong-target")
         self.assertIsNotNone(reply)
         self.assertIn("Флаттершай", reply)
+
+    def test_pony_character_question_gets_lore_response(self):
+        engine = PonyLoreEngine(cooldown_seconds=0)
+        reply = engine.respond(
+            "Расскажи о Твайлайт Спаркл?",
+            user_id="pony-question",
+            force=True,
+        )
+
+        self.assertIsNotNone(reply)
+        self.assertIn("Твайлайт", reply)
+
+    def test_pony_followup_uses_recent_character_context(self):
+        engine = PonyLoreEngine(cooldown_seconds=0)
+        history = [
+            {"role": "user", "text": "Мне нравится Пинки Пай"},
+            {"role": "assistant", "text": "Пинки умеет поднимать настроение."},
+        ]
+
+        reply = engine.respond(
+            "А почему она такая весёлая?",
+            user_id="pony-followup",
+            history=history,
+            force=True,
+        )
+
+        self.assertIsNotNone(reply)
+        self.assertIn("Пинки", reply)
+
+    def test_unrelated_message_does_not_trigger_pony_lore(self):
+        engine = PonyLoreEngine(cooldown_seconds=0)
+        self.assertIsNone(
+            engine.respond("Сегодня пил чай и смотрел фильм.", user_id="not-pony", force=True)
+        )
+
+    def test_pony_context_does_not_use_stale_character_after_topic_change(self):
+        engine = PonyLoreEngine(cooldown_seconds=0)
+        history = [
+            {"role": "user", "text": "Мне нравится Твайлайт"},
+            {"role": "assistant", "text": "Она очень любознательная."},
+            {"role": "user", "text": "На улице сегодня сильный дождь."},
+        ]
+
+        self.assertIsNone(
+            engine.respond(
+                "А почему она такая?",
+                user_id="stale-context",
+                history=history,
+                force=True,
+            )
+        )
+
+    def test_two_pony_characters_can_be_compared(self):
+        engine = PonyLoreEngine(cooldown_seconds=0)
+        reply = engine.respond(
+            "Сравни Твайлайт и Рэрити, как они дружат?",
+            user_id="pony-compare",
+            force=True,
+        )
+
+        self.assertIn("Твайлайт", reply)
+        self.assertIn("Рэрити", reply)
 
     def test_unknown_action_is_not_consumed(self):
         self.assertIsNone(handle_action_command("!несуществующаякоманда", user_id="x"))
