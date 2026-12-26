@@ -13,6 +13,7 @@ from core.intents import classify_intent
 from core.nlp import analyze_sentiment, clean_text
 from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
+from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 
 
 # ============================================================
@@ -187,6 +188,9 @@ DIALOGUES = {
 }
 
 
+DIALOGUES.update(EXTRA_DIALOGUES)
+
+
 # ============================================================
 # РЕАКЦИИ НА ЭМОЦИИ
 # ============================================================
@@ -291,7 +295,7 @@ class DialogueEngine:
         self.states = {}
 
         self.used_responses = defaultdict(
-            lambda: deque(maxlen=5)
+            lambda: deque(maxlen=10)
         )
 
     # --------------------------------------------------------
@@ -616,6 +620,12 @@ class DialogueEngine:
             response = self.choose_response(intent, user_id)
 
             response = self.maybe_add_emotion(response, emotion)
+
+            # Иногда Флаттершай подхватывает тему сообщения, а не только его тип.
+            if not response.rstrip().endswith("?") and random.random() < 0.32:
+                followup = contextual_followup(text)
+                if followup:
+                    response = response.rstrip() + " " + followup
 
             curiosity = self.personality["curiosity"]
 
