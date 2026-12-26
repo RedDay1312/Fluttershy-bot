@@ -20,6 +20,7 @@ from core.mlp_conversations import contextual_mlp_reply
 from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
+from core.games import quiet_games
 
 
 # ============================================================
@@ -651,7 +652,20 @@ class DialogueEngine:
             emotion=emotion,
         )
 
-        if person.get("mode") == "replace" and person.get("line") and not asks_name:
+        game_line = None
+        if not asks_name:
+            game_line = quiet_games.offer(
+                text=text,
+                user_id=user_id,
+                peer_id=peer_id,
+                intent=intent,
+                emotion=emotion,
+            )
+
+        if game_line:
+            response = game_line
+
+        elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
 
         elif asks_name:
@@ -733,34 +747,35 @@ class DialogueEngine:
             if first and first.lower() not in response.lower() and random.random() < 0.55:
                 response = f"{first}... {response}"
 
-        response = voice_engine.enhance(
-            response=response,
-            text=text,
-            intent=intent,
-            user_id=user_id,
-            style=style,
-        )
+        if not game_line:
+            response = voice_engine.enhance(
+                response=response,
+                text=text,
+                intent=intent,
+                user_id=user_id,
+                style=style,
+            )
 
-        response = signature_line_engine.apply(
-            response=response,
-            text=text,
-            intent=intent,
-            user_id=user_id,
-            emotion=emotion,
-        )
+            response = signature_line_engine.apply(
+                response=response,
+                text=text,
+                intent=intent,
+                user_id=user_id,
+                emotion=emotion,
+            )
 
-        response = episode_quote_engine.apply(
-            response=response,
-            text=text,
-            user_id=user_id,
-        )
+            response = episode_quote_engine.apply(
+                response=response,
+                text=text,
+                user_id=user_id,
+            )
 
-        if (
-            person.get("mode") == "aside"
-            and person.get("line")
-            and person["line"] not in response
-        ):
-            response = f"{response} {person['line']}".strip()
+            if (
+                person.get("mode") == "aside"
+                and person.get("line")
+                and person["line"] not in response
+            ):
+                response = f"{response} {person['line']}".strip()
 
         response = self.apply_style(response, style)
 
