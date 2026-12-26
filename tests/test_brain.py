@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from core.dialogue import generate_response
+from core.actions import ActionEngine, handle_action_command
 from core.learning import learn_from_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
@@ -131,6 +132,26 @@ class BrainTests(unittest.TestCase):
                 user_id="topic-test",
             )
         self.assertIn("Как его зовут?", reply)
+
+    def test_action_commands_return_fluttershy_replies(self):
+        action_engine = ActionEngine()
+        hug = handle_action_command("!обнять Флаттершай", user_id="action-test")
+        kiss = handle_action_command("!поцеловать флаттершай", user_id="action-test")
+
+        self.assertIsNotNone(hug)
+        self.assertIsNotNone(kiss)
+        self.assertTrue(hug.strip())
+        self.assertTrue(kiss.strip())
+
+    def test_action_engine_avoids_recent_repeats(self):
+        action_engine = ActionEngine()
+        replies = [action_engine.respond("hug", "repeat-test") for _ in range(5)]
+
+        self.assertEqual(len(set(replies)), 5)
+
+    def test_unknown_action_is_not_consumed(self):
+        self.assertIsNone(handle_action_command("!несуществующаякоманда", user_id="x"))
+
 
 if __name__ == "__main__":
     unittest.main()

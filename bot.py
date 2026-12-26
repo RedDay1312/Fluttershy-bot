@@ -17,6 +17,7 @@ from config import (
 )
 
 from core.dialogue import generate_response
+from core.actions import handle_action_command
 from core.memory import memory
 from core.learning import learn_from_message
 from core.context import add_context_message
@@ -465,6 +466,56 @@ def run_vk():
 
             username = await get_username(user_id)
             private = peer_id == user_id
+
+            # Команды-действия обрабатываем отдельно от обычного диалога,
+            # чтобы они не терялись из-за вероятностного фильтра ответов.
+            action_response = handle_action_command(text, user_id=str(user_id))
+            if action_response is not None:
+                save_user_message(
+                    user_id,
+                    peer_id,
+                    username,
+                    text,
+                    intent="action_command",
+                    emotion="positive",
+                )
+                try:
+                    personality_engine.update_from_interaction(
+                        user_id=user_id,
+                        text=text,
+                        intent="action_command",
+                        emotion="positive",
+                    )
+                except Exception as error:
+                    log(f"Ошибка обновления отношений после команды: {error}")
+
+                save_bot_message(
+                    user_id,
+                    peer_id,
+                    action_response,
+                    intent="action_command",
+                    emotion="positive",
+                )
+                add_user_context(
+                    peer_id,
+                    user_id,
+                    text,
+                    intent="action_command",
+                    emotion="positive",
+                )
+                add_bot_context(
+                    peer_id,
+                    user_id,
+                    action_response,
+                    intent="action_command",
+                    emotion="positive",
+                )
+
+                log(f"{BOT_NAME} [команда]: {action_response[:120]}")
+                delay = random.uniform(MIN_REPLY_DELAY, MAX_REPLY_DELAY)
+                await asyncio.sleep(delay)
+                await message.answer(action_response)
+                return
 
             response, decision = consider_message(
                 text,
