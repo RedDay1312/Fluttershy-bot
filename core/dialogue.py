@@ -16,6 +16,7 @@ from core.memory import memory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 from core.conversation_analyzer import contextual_reply
 from core.voice import voice_engine
+from core.pony_lore import pony_lore_engine
 
 
 # ============================================================
@@ -632,12 +633,24 @@ class DialogueEngine:
             emotion=emotion,
         )
 
+        # Иногда Флаттершай сама подхватывает разговор о знакомых пони из
+        # Эквестрии. Движок учитывает формулировку и недавний контекст,
+        # но не реагирует на случайные упоминания обычных слов.
+        pony_response = pony_lore_engine.respond(
+            text=text,
+            user_id=user_id,
+            history=list(state.history)[:-1],
+        )
+
         if asks_name:
             response = self.remember_about(user_id, username)
 
         elif use_follow:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
+
+        elif pony_response:
+            response = pony_response
 
         elif smart_reply:
             response = smart_reply
