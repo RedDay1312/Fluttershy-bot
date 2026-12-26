@@ -9,7 +9,7 @@ from core.reactions import reaction_engine
 from core.voice import VoiceEngine
 from core.mlp_conversations import MLPConversationEngine
 from core.signature_lines import SignatureLineEngine
-from core.episode_quotes import EpisodeQuoteEngine
+from core.episode_quotes import EpisodeQuoteEngine, EPISODE_QUOTES
 
 
 class BrainTests(unittest.TestCase):
@@ -322,6 +322,19 @@ class BrainTests(unittest.TestCase):
         self.assertIn("Порой мне кажется", reply)
         self.assertIn("Ураган Флаттершай", reply)
 
+
+    def test_episode_quote_matches_stare_master_childcare_context(self):
+        engine = EpisodeQuoteEngine()
+        with patch("core.episode_quotes.random.random", return_value=0.0):
+            reply = engine.apply(
+                response="Похоже, день был непростым.",
+                text="Я согласился присматривать за детьми, но не справляюсь.",
+                user_id="episode-stare-master",
+            )
+
+        self.assertIn("Я решила, что могу быть настолько же хорошей", reply)
+        self.assertIn("Мастер взгляда", reply)
+
     def test_episode_quote_uses_lesson_zero_for_dismissed_feelings(self):
         engine = EpisodeQuoteEngine()
         with patch("core.episode_quotes.random.random", return_value=0.0):
@@ -344,9 +357,7 @@ class BrainTests(unittest.TestCase):
 
         self.assertIn("«", reply)
         self.assertIn("»", reply)
-        self.assertTrue(any(item["episode"] in reply for item in __import__(
-            "core.episode_quotes", fromlist=["EPISODE_QUOTES"]
-        ).EPISODE_QUOTES))
+        self.assertTrue(any(item["episode"] in reply for item in EPISODE_QUOTES))
 
     def test_episode_quote_cooldown_prevents_repeated_quotes(self):
         engine = EpisodeQuoteEngine()
