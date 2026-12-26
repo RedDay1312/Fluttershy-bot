@@ -16,6 +16,7 @@ from core.memory import memory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 from core.conversation_analyzer import contextual_reply
 from core.voice import voice_engine
+from core.mlp_conversations import contextual_mlp_reply
 
 
 # ============================================================
@@ -625,6 +626,14 @@ class DialogueEngine:
             )
         )
 
+        mlp_reply = None
+        if not asks_name and not use_follow:
+            mlp_reply = contextual_mlp_reply(
+                text=text,
+                history=list(state.history)[:-1],
+                user_id=user_id,
+            )
+
         smart_reply = contextual_reply(
             text=text,
             history=list(state.history)[:-1],
@@ -638,6 +647,9 @@ class DialogueEngine:
         elif use_follow:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
+
+        elif mlp_reply:
+            response = mlp_reply
 
         elif smart_reply:
             response = smart_reply
