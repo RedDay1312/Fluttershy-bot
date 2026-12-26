@@ -579,9 +579,22 @@ class PonyLoreEngine:
         # "Дискорд" часто означает приложение/сервер, поэтому без явного
         # контекста MLP это слово само по себе не запускает персонажа.
         if "discord" in found or "дискорд" in normalized:
-            mlp_context = any(_contains_phrase(normalized, marker) for marker in UNIVERSE_MARKERS)
+            mlp_context = (
+                len(found) > 1
+                or any(_contains_phrase(normalized, marker) for marker in UNIVERSE_MARKERS)
+            )
             if not mlp_context:
                 found = [key for key in found if key != "discord"]
+
+        # Отдельное слово "Луна" может означать спутник Земли.
+        # Засчитываем его как персонажа только в явно MLP-контексте.
+        if "luna" not in found and _contains_phrase(normalized, "луна"):
+            mlp_context = (
+                any(key != "luna" for key in found)
+                or any(_contains_phrase(normalized, marker) for marker in UNIVERSE_MARKERS)
+            )
+            if mlp_context:
+                found.append("luna")
 
         return found
 
