@@ -227,7 +227,7 @@ TOPIC_RULES = (
     ("party", ("вечерин", "праздник", "торт", "кекс", "шарик", "сюрприз"), "pinkie"),
     ("laughter", ("смех", "смеяться", "шут", "весел", "развесел"), "pinkie"),
     ("magic", ("маг", "заклин", "волшеб", "единорог", "учеб", "книг", "библиотек"), "twilight"),
-    ("friendship", ("дружб", "друг", "довер", "поддерж", "одиноч", "помир", "ссор"), "twilight"),
+    ("friendship", ("дружб", "довер", "поддерж", "одиноч", "помир", "ссор"), "twilight"),
     ("dragon", ("дракон", "драконь", "огонь", "чешу"), "spike"),
     ("chaos", ("хаос", "беспоряд", "непредсказ", "странност"), "discord"),
     ("night", ("ноч", "сон", "кошмар", "луна", "темнот"), "luna"),
@@ -318,7 +318,19 @@ class MLPConversationEngine:
     @staticmethod
     def _is_mlp_context(text: str) -> bool:
         normalized = MLPConversationEngine._normalize(text)
-        return any(keyword in normalized for keyword in MLP_KEYWORDS)
+        tokens = set(normalized.split())
+
+        for keyword in MLP_KEYWORDS:
+            # «пони» проверяем отдельным словом, чтобы «понимаю» не
+            # превращало обычное сообщение в тему My Little Pony.
+            if keyword == "пони":
+                if keyword in tokens:
+                    return True
+            elif keyword in normalized:
+                return True
+
+        # Обычное слово «луна» само по себе не означает персонажа MLP.
+        return False
 
     @staticmethod
     def _is_followup(text: str) -> bool:
