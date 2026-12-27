@@ -132,6 +132,30 @@ SLEEP_LINES = (
     "Тогда иди спать, я не обижусь. Завтра можно договорить спокойнее.",
 )
 
+FEAR_LINES = (
+    "Ох... тебе страшно? Я рядом, правда. Можно ничего не объяснять.",
+    "Не бойся так сильно. Давай потихоньку, я никуда не денусь.",
+    "Если страшно, просто посиди здесь. Я буду тихо рядом.",
+)
+
+ILLNESS_LINES = (
+    "Ой, тебе плохо? Пожалуйста, приляг и попей воды.",
+    "Мне жаль, что ты болеешь. Не геройствуй, лучше отдохни.",
+    "Выздоравливай. Я буду тихонько за тебя переживать.",
+)
+
+PARTY_LINES = (
+    "Ой, как здорово. Поздравляю, тихонько, но от всего сердца.",
+    "Хи-хи, какой праздник. Пусть день будет добрым.",
+    "Я за тебя рада. Можно я тоже порадуюсь, только шёпотом?",
+)
+
+LAUGH_LINES = (
+    "Хи-хи... что тебя так развеселило?",
+    "Ой, ты смеёшься. Мне даже самой стало легче.",
+    "Хи-хи. Можно и мне улыбнуться вместе с тобой?",
+)
+
 SORRY_LINES = (
     "Ничего... Мне важно, что ты это сказал. Я не держу зла.",
     "Спасибо, что остановился. Грубые слова уже позади, давай дальше мягче.",
@@ -185,6 +209,43 @@ def _scream(text: str) -> bool:
     return bool(re.fullmatch(r"а{3,}", compact))
 
 
+def _is_fear(cleaned: str) -> bool:
+    if re.search(r"\bне\s+боюсь\b", cleaned):
+        return False
+    return bool(re.search(
+        r"\bмне страшно\b|\bя боюсь\b|\bмне жутко\b|\bочень страшно\b",
+        cleaned,
+    ))
+
+
+def _is_illness(cleaned: str) -> bool:
+    if re.search(r"\bне\s+(?:очень\s+)?болит\b", cleaned):
+        return False
+    return bool(re.search(
+        r"\b(?:заболел\w*|тошнит|температур\w*|простуд\w*|мигрень|я болею)\b"
+        r"|\b(?:голова|живот|горло|спина|зуб|зубы)\s+болит\b",
+        cleaned,
+    ))
+
+
+def _is_party(cleaned: str) -> bool:
+    return any(phrase in cleaned for phrase in (
+        "с днем рождения",
+        "день рождения",
+        "поздравля",
+        "с праздником",
+        "с новым годом",
+    ))
+
+
+def _is_laugh(cleaned: str) -> bool:
+    words = cleaned.split()
+    if not words or len(words) > 4:
+        return False
+    laugh = re.compile(r"(?:ха|аха)+х*|хе{2,}|хи{2,}|лол+|кек+|ржу|ор")
+    return all(laugh.fullmatch(word) for word in words)
+
+
 def classify_event(text: str) -> str | None:
     """Короткое имя события или None, если вмешиваться не из-за чего."""
     original = text or ""
@@ -203,8 +264,16 @@ def classify_event(text: str) -> str | None:
         return "mild_swear"
     if is_insult(cleaned) and count <= 12:
         return "insult"
+    if _is_fear(cleaned) and count <= 16:
+        return "fear"
+    if _is_illness(cleaned) and count <= 16:
+        return "illness"
+    if _is_party(cleaned) and count <= 14:
+        return "party"
     if _scream(original):
         return "scream"
+    if _is_laugh(cleaned):
+        return "laugh"
     if _shout(original) and count <= 18:
         return "shout"
     if any(word in cleaned for word in ("плачу", "рыдаю", "в слезах", "слезы", "реву")) and count <= 16:
@@ -235,6 +304,10 @@ def event_reply(text: str) -> str | None:
         "sneeze": SNEEZE_LINES,
         "sleep": SLEEP_LINES,
         "sorry": SORRY_LINES,
+        "fear": FEAR_LINES,
+        "illness": ILLNESS_LINES,
+        "party": PARTY_LINES,
+        "laugh": LAUGH_LINES,
     }
     pool = pools.get(kind or "")
     if not pool:
@@ -266,6 +339,10 @@ GROUP_CHANCES = {
     "sneeze": (0.22, 0.08),
     "sleep": (0.18, 0.06),
     "sorry": (0.3, 0.12),
+    "fear": (0.5, 0.24),
+    "illness": (0.42, 0.18),
+    "party": (0.28, 0.1),
+    "laugh": (0.12, 0.05),
 }
 
 GROUP_GAP = {
@@ -278,4 +355,8 @@ GROUP_GAP = {
     "sneeze": 40,
     "sleep": 40,
     "sorry": 30,
+    "fear": 25,
+    "illness": 30,
+    "party": 40,
+    "laugh": 45,
 }

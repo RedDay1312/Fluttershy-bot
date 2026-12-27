@@ -97,6 +97,31 @@ class EventTests(unittest.TestCase):
         ).lower()
         self.assertTrue("плак" in tears or "рядом" in tears)
 
+    def test_fear_illness_party_and_laugh_sometimes(self):
+        fear = generate_response("мне страшно одной", "event-fear", "Аня", peer_id="event-fear").lower()
+        sick = generate_response("голова болит с утра", "event-sick", "Аня", peer_id="event-sick").lower()
+        party = generate_response("с днём рождения!", "event-party", "Аня", peer_id="event-party").lower()
+        laugh = generate_response("ахахаха", "event-laugh", "Аня", peer_id="event-laugh").lower()
+
+        self.assertTrue(any(piece in fear for piece in ("страш", "бо", "рядом")))
+        self.assertTrue(any(piece in sick for piece in ("воды", "отдохн", "выздор", "боле")))
+        self.assertTrue(any(piece in party for piece in ("поздрав", "праздн", "рада")))
+        self.assertTrue(any(piece in laugh for piece in ("хи-хи", "сме", "улыб")))
+
+        self.assertEqual(classify_event("ребро не болит"), None)
+        self.assertEqual(classify_event("я не боюсь"), None)
+
+        engine = ReactionEngine()
+        with patch("core.reactions.random.random", return_value=0.99):
+            missed = engine.evaluate("ахахаха", user_id=11, peer_id="room-laugh")
+        self.assertFalse(missed.should_reply)
+
+        heard = ReactionEngine()
+        with patch("core.reactions.random.random", return_value=0.0):
+            fear_hit = heard.evaluate("мне очень страшно", user_id=12, peer_id="room-fear")
+        self.assertTrue(fear_hit.should_reply)
+        self.assertEqual(fear_hit.reason, "sharp_event")
+
     def test_second_burst_of_swearing_waits(self):
         engine = ReactionEngine()
         text = "да блять хватит"

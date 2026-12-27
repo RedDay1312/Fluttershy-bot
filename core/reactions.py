@@ -317,7 +317,7 @@ class ReactionEngine:
                 delay=random.uniform(1.0, 2.0)
             )
 
-        event = classify_event(normalized)
+        event = classify_event(text)
         event_chance = GROUP_CHANCES.get(event or "")
         if event_chance:
             quiet_gap = GROUP_GAP.get(event, 40)
