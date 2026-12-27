@@ -15,6 +15,7 @@ from config import (
 
 from core.intents import classify_intent
 from core.nlp import analyze_sentiment
+from core.events import GROUP_CHANCES, GROUP_GAP, classify_event
 
 
 @dataclass
@@ -49,6 +50,7 @@ class ReactionEngine:
         self.message_count = 0
         self.peer_traffic = defaultdict(lambda: deque(maxlen=80))
         self.peer_last_reply = {}
+        self.peer_event_reply = {}
 
         self.personality = PERSONALITY
 
@@ -314,6 +316,29 @@ class ReactionEngine:
                 priority=1.0,
                 delay=random.uniform(1.0, 2.0)
             )
+
+        event = classify_event(normalized)
+        event_chance = GROUP_CHANCES.get(event or "")
+        if event_chance:
+            quiet_gap = GROUP_GAP.get(event, 40)
+            since_event = now - self.peer_event_reply.get(peer_id, 0)
+            if since_event >= quiet_gap:
+                room, busy = event_chance
+                chance = busy if crowded else room
+                if self.is_quiet_hours():
+                    chance *= 0.35
+                if random.random() < chance:
+                    self.peer_event_reply[peer_id] = now
+                    self.peer_last_reply[peer_id] = now
+                    self.set_cooldown(peer_id, user_id)
+                    return ReactionDecision(
+                        True,
+                        "sharp_event",
+                        intent,
+                        emotion,
+                        priority=chance,
+                        delay=random.uniform(1.2, 2.8),
+                    )
 
         # Не отвечаем слишком часто одному участнику
         if self.is_on_cooldown(peer_id, user_id):

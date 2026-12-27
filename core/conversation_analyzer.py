@@ -8,6 +8,7 @@ import random
 import re
 
 from core.nlp import lemmatize
+from core.events import is_rude_token
 
 
 TOPIC_KEYWORDS = {
@@ -139,6 +140,8 @@ def focus_word(text):
     for surface, lemma in zip(raw_words, lemmas):
         lemma = (lemma or surface).replace("ё", "е")
         if lemma in WEAK or surface in WEAK or len(surface) < 3 or surface.isdigit():
+            continue
+        if is_rude_token(surface) or is_rude_token(lemma):
             continue
         score = 1 + min(len(surface), 12) / 50
         if any(lemma in keywords or surface in keywords for keywords in TOPIC_KEYWORDS.values()):

@@ -21,6 +21,7 @@ from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
 from core.games import quiet_games
+from core.events import event_aside, event_reply
 
 
 # ============================================================
@@ -653,8 +654,12 @@ class DialogueEngine:
             conversation=ctx,
         )
 
-        game_line = None
+        event_line = None
         if not asks_name:
+            event_line = event_reply(text)
+
+        game_line = None
+        if not asks_name and not event_line:
             game_line = quiet_games.offer(
                 text=text,
                 user_id=user_id,
@@ -675,6 +680,9 @@ class DialogueEngine:
         elif use_follow:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
+
+        elif event_line:
+            response = event_line
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
@@ -790,6 +798,11 @@ class DialogueEngine:
                 and person["line"] not in response
             ):
                 response = f"{response} {person['line']}".strip()
+
+        if not event_line:
+            aside = event_aside(text)
+            if aside and aside not in response:
+                response = f"{response.rstrip()} {aside}".strip()
 
         response = self.apply_style(response, style)
 

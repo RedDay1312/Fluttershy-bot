@@ -1,0 +1,281 @@
+# -*- coding: utf-8 -*-
+"""Редкие реакции на резкие события: мат, ругань, крик, слёзы, чих.
+
+Флаттершай не повторяет грубые слова и не вступает в перепалку.
+В общей беседе она вмешивается только иногда.
+"""
+
+import random
+import re
+
+
+def normalize(text: str) -> str:
+    value = (text or "").lower().replace("ё", "е")
+    value = (
+        value.replace("0", "о")
+        .replace("3", "е")
+        .replace("4", "а")
+        .replace("6", "б")
+    )
+    value = re.sub(r"(?<=[а-яa-z])[*_#.\-]+(?=[а-яa-z])", "", value)
+    value = re.sub(r"[^a-zа-я0-9 !?]+", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+# Только целые слова. Короткие приставки вроде «с» и «в» не отрезаем:
+# иначе «себе» и «вебинар» выглядели бы как мат.
+HARD_RE = re.compile(
+    r"(?:"
+    r"\b(?:нахуй\w*|похуй\w*|оху[ейя]\w*|захуя\w*|дохуя\w*|нихуя\w*|ху[йяе]\w*)"
+    r"|\bпизд\w*"
+    r"|\bп[ие]д[ао]р\w*"
+    r"|\bпидр\w*"
+    r"|\b(?:еб\w*|долбоеб\w*|наеб\w*|поеб\w*|отьеб\w*|отъеб\w*|заеб\w*|выеб\w*|уеб\w*|проеб\w*|доеб\w*|разъеб\w*|разьеб\w*|перееб\w*|объеб\w*|обьеб\w*|подъеб\w*|въеб\w*|вьеб\w*|съеб\w*|сьеб\w*)"
+    r"|\bбля(?:д\w*|ть)?\b"
+    r"|\bсук(?:а|и|ин\w*|о)\b"
+    r"|\bмудак\w*"
+    r"|\bмудил\w*"
+    r"|\bгондон\w*"
+    r"|\bзалуп\w*"
+    r"|\bпадл\w*"
+    r")",
+)
+
+MILD_RE = re.compile(
+    r"(?:"
+    r"\bблин\b"
+    r"|\bчерт(?:ов\w*|яка)?\b"
+    r"|\bжоп\w*"
+    r"|\bзадниц\w*"
+    r"|\bхер(?:ня|ов\w*)?\b"
+    r"|\bхрен\w*"
+    r"|\bфигн\w*"
+    r"|\bкапец\b"
+    r"|\bтрындец\b"
+    r"|\bбляха\b"
+    r")",
+)
+
+INSULT_RE = re.compile(
+    r"(?:"
+    r"\bдурак\w*"
+    r"|\bдура\b"
+    r"|\bидиот\w*"
+    r"|\bтуп(?:ой|ая|ые|ое)\b"
+    r"|\bдебил\w*"
+    r"|\bпридурок\w*"
+    r"|\bсволоч\w*"
+    r"|\bурод\w*"
+    r"|\bкретин\w*"
+    r"|\bболван\w*"
+    r"|\bолух\w*"
+    r"|\bмраз\w*"
+    r"|\bтварь\b"
+    r"|\bскотин\w*"
+    r"|\bзаткни(?:сь|тесь)?\b"
+    r"|\bотвали\b"
+    r"|\bничтожеств\w*"
+    r")",
+)
+
+NEGATED_INSULT_RE = re.compile(
+    r"\bне\s+(?:такой\s+|такая\s+|такие\s+)?(?:"
+    r"дурак\w*|дура\b|идиот\w*|туп(?:ой|ая|ые|ое)\b|дебил\w*|придурок\w*"
+    r")",
+)
+
+HARD_LINES = (
+    "О-ох... пожалуйста, без таких слов. У меня от них ушки сами прижимаются.",
+    "Я не буду это повторять. Можно помягче? Мне правда не по себе от таких слов.",
+    "Ой. Я на секунду даже спряталась. Если злишься — скажи, что случилось, только без ругани.",
+    "Так нельзя. Я тихая, но такие слова слышу сразу. Пожалуйста, давай иначе.",
+    "М-можно я попрошу тебя остановиться? Эти слова ранят, даже если ты просто выпустил пар.",
+    "Эм... я всё ещё здесь и могу послушать. Только, пожалуйста, без мата.",
+)
+
+MILD_LINES = (
+    "Ой... давай чуть мягче? Я всё поняла и без крепких слов.",
+    "Хи-хи, ну зачем так. Я легко смущаюсь, когда рядом ругаются, даже по чуть-чуть.",
+    "Я не сержусь. Мне просто спокойнее, когда разговор без обзывательств и грубых слов.",
+    "Эм, если кто-то довёл — расскажи. Только, пожалуйста, без ругани.",
+)
+
+INSULT_LINES = (
+    "Не надо так про людей. Даже если злишься, обидные слова только всё портят.",
+    "Ох... я не люблю, когда кого-то обзывают. Можно сказать, что случилось, без клички?",
+    "Мне от таких слов неловко. Человек напротив всё равно это читает.",
+)
+
+SHOUT_LINES = (
+    "Ой, как громко... Я тут и так слышу. Что случилось?",
+    "Я немножко испугалась этих восклицаний. Давай тише, пожалуйста?",
+    "Эм... не нужно кричать. Я слушаю и шёпотом тоже.",
+)
+
+SCREAM_LINES = (
+    "Ой! Ты в порядке? Я испугалась этого крика.",
+    "А-а... что случилось? Если это радость — я выдохну, только не так громко.",
+)
+
+TEARS_LINES = (
+    "Ох... если хочется плакать, не держи это в себе ради вида. Я рядом.",
+    "Плакать можно. Я не буду торопить тебя «собраться». Хочешь, просто посижу в чате?",
+)
+
+SNEEZE_LINES = (
+    "Будь здоров... Ой, и прикройся, пожалуйста.",
+    "Апчхи слышно даже отсюда. Будь здоров, и чаю бы тебе.",
+)
+
+SLEEP_LINES = (
+    "Спокойной ночи. Пусть приснится что-нибудь тихое и доброе.",
+    "Тогда иди спать, я не обижусь. Завтра можно договорить спокойнее.",
+)
+
+SORRY_LINES = (
+    "Ничего... Мне важно, что ты это сказал. Я не держу зла.",
+    "Спасибо, что остановился. Грубые слова уже позади, давай дальше мягче.",
+)
+
+MILD_ASIDES = (
+    "И, ой... давай без грубых слов, мне так спокойнее.",
+    "Только, пожалуйста, помягче в формулировках. Я и так слушаю.",
+)
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in normalize(text).split() if word]
+
+
+def is_hard_swearing(text: str) -> bool:
+    return bool(HARD_RE.search(normalize(text)))
+
+
+def is_mild_swearing(text: str) -> bool:
+    return bool(MILD_RE.search(normalize(text)))
+
+
+def is_insult(text: str) -> bool:
+    cleaned = normalize(text)
+    if NEGATED_INSULT_RE.search(cleaned):
+        return False
+    return bool(INSULT_RE.search(cleaned))
+
+
+def is_rude_token(word: str) -> bool:
+    token = normalize(word)
+    if not token:
+        return False
+    probe = f" {token} "
+    return bool(HARD_RE.search(probe) or MILD_RE.search(probe) or INSULT_RE.search(probe))
+
+
+def _shout(original: str) -> bool:
+    letters = [char for char in original or "" if char.isalpha()]
+    if len(letters) >= 8:
+        upper = sum(1 for char in letters if char.isupper())
+        if upper / len(letters) >= 0.72:
+            return True
+    raw = original or ""
+    return raw.count("!") >= 4 or "!!!" in raw
+
+
+def _scream(text: str) -> bool:
+    compact = re.sub(r"[^а-яa]", "", normalize(text))
+    return bool(re.fullmatch(r"а{3,}", compact))
+
+
+def classify_event(text: str) -> str | None:
+    """Короткое имя события или None, если вмешиваться не из-за чего."""
+    original = text or ""
+    cleaned = normalize(original)
+    count = len(_words(original))
+
+    if is_hard_swearing(cleaned):
+        return "hard_swear"
+    if any(phrase in cleaned for phrase in (
+        "прости что ругал", "прости что ругалась", "извини за мат",
+        "извини что ругал", "я был груб", "я была груба", "сорвался",
+        "сорвалась",
+    )):
+        return "sorry"
+    if is_mild_swearing(cleaned) and count <= 12:
+        return "mild_swear"
+    if is_insult(cleaned) and count <= 12:
+        return "insult"
+    if _scream(original):
+        return "scream"
+    if _shout(original) and count <= 18:
+        return "shout"
+    if any(word in cleaned for word in ("плачу", "рыдаю", "в слезах", "слезы", "реву")) and count <= 16:
+        return "tears"
+    if re.search(r"\bапчхи\b|\bчих\b", cleaned):
+        return "sneeze"
+    if count <= 8 and any(phrase in cleaned for phrase in (
+        "я спать", "пошел спать", "пошла спать", "я спать пошел", "я спать пошла",
+    )):
+        return "sleep"
+    return None
+
+
+def _pick(lines):
+    return random.choice(lines)
+
+
+def event_reply(text: str) -> str | None:
+    """Полная реплика, если событие важнее обычной темы. Иначе None."""
+    kind = classify_event(text)
+    pools = {
+        "hard_swear": HARD_LINES,
+        "mild_swear": MILD_LINES,
+        "insult": INSULT_LINES,
+        "shout": SHOUT_LINES,
+        "scream": SCREAM_LINES,
+        "tears": TEARS_LINES,
+        "sneeze": SNEEZE_LINES,
+        "sleep": SLEEP_LINES,
+        "sorry": SORRY_LINES,
+    }
+    pool = pools.get(kind or "")
+    if not pool:
+        return None
+    return _pick(pool)
+
+
+def event_aside(text: str) -> str | None:
+    """Короткая приписка, если крепкое слово мелькнуло внутри обычной фразы."""
+    cleaned = normalize(text)
+    kind = classify_event(text)
+    if kind in {"hard_swear", "mild_swear", "insult"}:
+        return None
+    if not is_mild_swearing(cleaned) and not is_insult(cleaned):
+        return None
+    if random.random() > 0.45:
+        return None
+    return _pick(MILD_ASIDES)
+
+
+# Шансы вмешаться в общую беседу, когда к ней не обращаются.
+GROUP_CHANCES = {
+    "hard_swear": (0.4, 0.2),
+    "mild_swear": (0.16, 0.08),
+    "insult": (0.14, 0.07),
+    "shout": (0.12, 0.05),
+    "scream": (0.34, 0.16),
+    "tears": (0.55, 0.28),
+    "sneeze": (0.22, 0.08),
+    "sleep": (0.18, 0.06),
+    "sorry": (0.3, 0.12),
+}
+
+GROUP_GAP = {
+    "hard_swear": 35,
+    "mild_swear": 50,
+    "insult": 50,
+    "shout": 45,
+    "scream": 30,
+    "tears": 20,
+    "sneeze": 40,
+    "sleep": 40,
+    "sorry": 30,
+}
