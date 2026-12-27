@@ -454,5 +454,9 @@ class MLPConversationEngine:
 mlp_conversation_engine = MLPConversationEngine()
 
 
+def mentions_known_pony(text: str) -> bool:
+    return bool(MLPConversationEngine._match_characters(text))
+
+
 def contextual_mlp_reply(text: str, history=None, user_id: str = "global") -> str | None:
     return mlp_conversation_engine.respond(text, history=history, user_id=user_id)

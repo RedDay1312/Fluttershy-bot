@@ -377,5 +377,77 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(second, "Второй ответ.")
 
 
+class SituationTests(unittest.TestCase):
+
+    def test_echo_keeps_the_previous_topic(self):
+        user = "situation-echo"
+        generate_response("Я обожаю енотов, они смешные.", user, "Аня", peer_id=user)
+        reply = generate_response("а ты?", user, "Аня", peer_id=user).lower()
+        self.assertTrue("енот" in reply or "живот" in reply)
+
+    def test_why_refers_to_the_previous_line(self):
+        user = "situation-why"
+        generate_response("Мне нравится чай с мятой.", user, "Аня", peer_id=user)
+        reply = generate_response("почему?", user, "Аня", peer_id=user)
+        self.assertTrue(reply.strip())
+        self.assertNotIn("потерял мысль", reply.lower())
+        self.assertTrue("«" in reply or "раньше" in reply.lower() or "реплик" in reply.lower())
+
+    def test_opinion_names_the_subject(self):
+        reply = generate_response(
+            "что думаешь о енотах?",
+            "situation-opinion",
+            "Аня",
+            peer_id="situation-opinion",
+        ).lower()
+        self.assertIn("енот", reply)
+        self.assertNotIn("дай мне немного подумать", reply)
+        self.assertNotIn("потерял мысль", reply)
+
+    def test_choice_mentions_both_options(self):
+        reply = generate_response(
+            "чай или кофе?",
+            "situation-choice",
+            "Аня",
+            peer_id="situation-choice",
+        ).lower()
+        self.assertIn("чай", reply)
+        self.assertIn("кофе", reply)
+
+    def test_correction_drops_the_wrong_thread(self):
+        user = "situation-correction"
+        generate_response("Расскажи про котиков", user, "Аня", peer_id=user)
+        reply = generate_response("не, я не про это", user, "Аня", peer_id=user).lower()
+        self.assertTrue(
+            "не туда" in reply or "не та нитка" in reply or "додумала" in reply
+        )
+
+    def test_boredom_illness_and_question_do_not_stall(self):
+        banned = ("потерял мысль", "дай мне немного подумать", "задумался")
+        samples = [
+            ("мне скучно", "situation-bored"),
+            ("я простыл и температура", "situation-ill"),
+            ("какой сегодня день недели?", "situation-day"),
+        ]
+        generate_response(
+            "Вчера гулял в парке и видел белку.",
+            "situation-next",
+            "Аня",
+            peer_id="situation-next",
+        )
+        for text, user in samples:
+            reply = generate_response(text, user, "Аня", peer_id=user).lower()
+            self.assertTrue(reply.strip())
+            for phrase in banned:
+                self.assertNotIn(phrase, reply)
+        continued = generate_response(
+            "и что дальше",
+            "situation-next",
+            "Аня",
+            peer_id="situation-next",
+        ).lower()
+        self.assertTrue("парк" in continued or "белк" in continued or "дальше" in continued)
+
+
 if __name__ == "__main__":
     unittest.main()

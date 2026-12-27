@@ -14,9 +14,9 @@ from core.nlp import analyze_sentiment, clean_text
 from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
-from core.conversation_analyzer import contextual_reply
+from core.conversation_analyzer import contextual_reply, ground_open_reply
 from core.voice import voice_engine
-from core.mlp_conversations import contextual_mlp_reply
+from core.mlp_conversations import contextual_mlp_reply, mentions_known_pony
 from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
@@ -165,10 +165,10 @@ DIALOGUES = {
     ],
 
     "question": [
-        "Хм... Интересный вопрос.",
-        "Дай мне немного подумать...",
-        "Я постараюсь ответить, насколько смогу.",
-        "Ох, боюсь ошибиться... Но попробую объяснить.",
+        "Хм... Давай разберём это по кусочку, а не в одну кучу.",
+        "Спрошу прямо, чтобы не уйти в сторону: что здесь для тебя главное?",
+        "Я постараюсь ответить по сути, а не отмахнуться.",
+        "Ох, боюсь ошибиться... Но лучше скажу, как вижу, и ты меня поправишь.",
     ],
 
     "positive_statement": [
@@ -190,7 +190,7 @@ DIALOGUES = {
         "Можешь рассказать немного подробнее?",
         "Ой... Я не совсем поняла, но мне интересно.",
         "Хи-хи... И что было дальше?",
-        "Пожалуй, мне нужно немного подумать над этим.",
+        "Я держусь за то, что ты уже сказал, а не за пустую паузу.",
     ],
 }
 
@@ -650,6 +650,7 @@ class DialogueEngine:
             history=list(state.history)[:-1],
             username=username,
             emotion=emotion,
+            conversation=ctx,
         )
 
         game_line = None
@@ -675,14 +676,27 @@ class DialogueEngine:
             kind = self.followup_kind(cleaned)
             response = random.choice(FOLLOWUP_LINES[kind])
 
-        elif mlp_reply:
+        elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
 
         elif smart_reply:
             response = smart_reply
 
+        elif mlp_reply:
+            response = mlp_reply
+
         else:
             response = self.choose_response(intent, user_id)
+
+            grounded = ground_open_reply(
+                text=text,
+                intent=intent,
+                history=list(state.history)[:-1],
+                conversation=ctx,
+                emotion=emotion,
+            )
+            if grounded:
+                response = grounded
 
             response = self.maybe_add_emotion(response, emotion)
 
