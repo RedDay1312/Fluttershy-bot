@@ -319,7 +319,7 @@ class ReactionEngine:
                 if random.random() < chance:
                     self.peer_event_reply[peer_id] = now
                     self.peer_last_reply[peer_id] = now
-                            return ReactionDecision(
+                    return ReactionDecision(
                         True,
                         "sharp_event",
                         intent,
@@ -354,7 +354,7 @@ class ReactionEngine:
                 if random.random() < interjection_chance:
                     self.peer_interjection_time[peer_id] = now
                     self.peer_last_reply[peer_id] = now
-                            return ReactionDecision(
+                    return ReactionDecision(
                         True,
                         "group_interjection",
                         intent,
