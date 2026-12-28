@@ -23,6 +23,8 @@ from core.people import people_engine
 from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.llm import generate_reply, llm_enabled
+from core.lore import lore_reply
+from core.liveliness import liveliness_reply
 from core.chat_log import recent as recent_chat
 
 
@@ -702,6 +704,16 @@ class DialogueEngine:
                 reply_to=reply_to,
             )
 
+        # Знания о Сглыпе и беседе — правилами, если модель не ответила.
+        lore_line = None
+        live_line = None
+
+        if not game_line and not event_line and not llm_line:
+            lore_line = lore_reply(cleaned)
+
+            if not lore_line:
+                live_line = liveliness_reply(cleaned, key=str(peer_id or user_id))
+
         if game_line:
             response = game_line
 
@@ -710,6 +722,10 @@ class DialogueEngine:
 
         elif llm_line:
             response = llm_line
+            from_llm = True
+
+        elif lore_line:
+            response = lore_line
             from_llm = True
 
         elif asks_name:
@@ -724,6 +740,10 @@ class DialogueEngine:
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
+
+        elif live_line:
+            response = live_line
+            from_llm = True
 
         elif smart_reply:
             response = smart_reply

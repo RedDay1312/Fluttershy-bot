@@ -379,7 +379,13 @@ class BrainTests(unittest.TestCase):
 
 class SituationTests(unittest.TestCase):
 
+    def setUp(self):
+        import random
+        random.seed(7)  # ответы выбираются случайно; фиксируем выбор для стабильности
+
     def test_echo_keeps_the_previous_topic(self):
+        import random
+        random.seed(7)  # ответ выбирается случайно; фиксируем, чтобы тест был стабилен
         user = "situation-echo"
         generate_response("Я обожаю енотов, они смешные.", user, "Аня", peer_id=user)
         reply = generate_response("а ты?", user, "Аня", peer_id=user).lower()
