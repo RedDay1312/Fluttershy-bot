@@ -451,7 +451,7 @@ ROLEPLAY_PATTERNS = (
 )
 
 _ROLEPLAY_TARGET_RE = re.compile(
-    r"(?:флаттершай|флатти|fluttershy|шай)",
+    r"\\b(?:флаттершай\\w*|флатти\\w*|fluttershy|шай)\\b",
     re.I,
 )
 
@@ -527,8 +527,14 @@ def handle_action_command(text: str, user_id: str = "global") -> str | None:
         ])
 
     # Не выполнять действие, если пользователь явно назвал другого персонажа.
-    normalized_target = _normalize(target)
-    if not any(alias in normalized_target for alias in TARGET_ALIASES):
+    # Ищем имя отдельным словом, а не подстрокой: иначе «не мешай»
+    # случайно совпадало с коротким псевдонимом «шай».
+    target_tokens = {
+        _normalize(token)
+        for token in re.findall(r"[a-zа-яё]+", target, re.I)
+    }
+    normalized_aliases = {_normalize(alias) for alias in TARGET_ALIASES}
+    if not target_tokens.intersection(normalized_aliases):
         return random.choice([
             "Эм... ты обращаешься ко мне? Можешь написать, например, !обнять Флаттершай.",
             "Ой, кажется, я не совсем поняла, кому адресована команда. Попробуй добавить имя Флаттершай.",
