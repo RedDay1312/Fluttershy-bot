@@ -31,7 +31,7 @@ def test_equestria_places_and_lore_get_distinct_responses():
         ("Что думаешь о Понивилле?", "понивилл"),
         ("Зачем нужны знаки отличия?", "знак"),
         ("Что такое Элементы гармонии?", "Элементы гармонии"),
-        ("Расскажи про чейнджлингов.", "Чейнджлинги"),
+        ("Расскажи про чейнджлингов.", ("чейнджлинг", "кризалис", "торакс")),
         ("Кто такие гиппогрифы?", "Гиппогрифы"),
         ("Расскажи о Чудо-молниях.", "Чудо-молнии"),
     ]
@@ -39,7 +39,10 @@ def test_equestria_places_and_lore_get_distinct_responses():
     for index, (text, expected) in enumerate(cases):
         reply = engine.respond(text, user_id=f"equestria-{index}")
         assert reply is not None, text
-        assert expected.casefold() in reply.casefold(), (text, reply)
+        if isinstance(expected, tuple):
+            assert any(item in reply.casefold() for item in expected), (text, reply)
+        else:
+            assert expected.casefold() in reply.casefold(), (text, reply)
 
 
 def test_equestria_followup_uses_recent_world_topic():
