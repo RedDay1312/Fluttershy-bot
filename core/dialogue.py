@@ -22,10 +22,8 @@ from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
 from core.games import quiet_games
 from core.events import event_aside, event_reply
-from core.llm import generate_reply, llm_enabled
 from core.lore import lore_reply
 from core.liveliness import liveliness_reply
-from core.chat_log import recent as recent_chat
 
 
 # ============================================================
@@ -486,24 +484,6 @@ class DialogueEngine:
             "Расскажешь?"
         )
 
-    def facts_for_llm(self, user_id: str) -> list[str]:
-
-        try:
-            facts = memory.get_facts(user_id, limit=8)
-        except Exception:
-            return []
-
-        result = []
-
-        for fact in facts:
-            category, value = self.fact_text(fact)
-            value = self.prettify(category, value)
-
-            if value:
-                result.append(f"{category}: {value}")
-
-        return result
-
     def weave_known_fact(self, user_id: str) -> str:
 
         try:
@@ -628,11 +608,23 @@ class DialogueEngine:
             "timestamp": time.time(),
         })
 
+        # Цитата из сообщения, на которое ответили, становится явным
+        # контекстом для локального анализатора диалога.
+        context_history = list(state.history)[:-1]
+        if isinstance(reply_to, dict):
+            quoted_text = str(reply_to.get("text") or "").strip()
+            if quoted_text:
+                context_history.append({
+                    "role": "assistant" if reply_to.get("from_bot") else "user",
+                    "text": quoted_text,
+                    "quoted": True,
+                })
+
         person = people_engine.apply(
             text=text,
             username=username,
             user_id=user_id,
-            history=list(state.history)[:-1],
+            history=context_history,
         )
 
         ctx = None
@@ -663,13 +655,13 @@ class DialogueEngine:
         if not asks_name and not use_follow:
             mlp_reply = contextual_mlp_reply(
                 text=text,
-                history=list(state.history)[:-1],
+                history=context_history,
                 user_id=user_id,
             )
 
         smart_reply = contextual_reply(
             text=text,
-            history=list(state.history)[:-1],
+            history=context_history,
             username=username,
             emotion=emotion,
             conversation=ctx,
@@ -689,26 +681,11 @@ class DialogueEngine:
                 emotion=emotion,
             )
 
-        llm_line = None
-        from_llm = False
-
-        if llm_enabled() and not game_line and not event_line and not (
-            person.get("mode") == "replace" and person.get("line") and not asks_name
-        ):
-            llm_line = self.llm_answer(
-                text=text,
-                user_id=user_id,
-                username=username,
-                peer_id=peer_id,
-                emotion=emotion,
-                reply_to=reply_to,
-            )
-
-        # Знания о Сглыпе и беседе — правилами, если модель не ответила.
+        # Тематические ответы выбираются локальными обработчиками.
         lore_line = None
         live_line = None
 
-        if not game_line and not event_line and not llm_line:
+        if not game_line and not event_line:
             lore_line = lore_reply(cleaned)
 
             if not lore_line:
@@ -720,13 +697,9 @@ class DialogueEngine:
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
 
-        elif llm_line:
-            response = llm_line
-            from_llm = True
 
         elif lore_line:
             response = lore_line
-            from_llm = True
 
         elif asks_name:
             response = self.remember_about(user_id, username)
@@ -743,7 +716,6 @@ class DialogueEngine:
 
         elif live_line:
             response = live_line
-            from_llm = True
 
         elif smart_reply:
             response = smart_reply
@@ -757,7 +729,7 @@ class DialogueEngine:
             grounded = ground_open_reply(
                 text=text,
                 intent=intent,
-                history=list(state.history)[:-1],
+                history=context_history,
                 conversation=ctx,
                 emotion=emotion,
             )
@@ -794,8 +766,6 @@ class DialogueEngine:
 
                 response += " " + random.choice(extra_questions)
 
-        if from_llm:
-            return self._finish(state, text, response, intent, emotion)
 
         if new_facts:
             note = self.acknowledge(new_facts[0])
@@ -885,30 +855,6 @@ class DialogueEngine:
         })
 
         return response
-
-    def llm_answer(self, text, user_id, username, peer_id, emotion, reply_to=None) -> str | None:
-
-        if peer_id is None:
-            transcript = []
-        else:
-            transcript = recent_chat(str(peer_id), limit=16)
-
-        # Текущее сообщение уже записано в ленту и передаётся отдельно — убираем дубль.
-        if transcript and transcript[-1].get("text") == (text or "").strip():
-            transcript = transcript[:-1]
-
-        speaker = username if username and not str(username).isdigit() else "собеседник"
-
-        reply = generate_reply(
-            text=text,
-            speaker=speaker,
-            transcript=transcript,
-            facts=self.facts_for_llm(str(user_id)),
-            emotion=emotion,
-            reply_to=reply_to,
-        )
-
-        return reply
 
     # --------------------------------------------------------
     # ПОЛУЧЕНИЕ ИСТОРИИ
