@@ -26,6 +26,7 @@ from core.lore import lore_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply
 from core.adult_topics import adult_topic_reply
+from core.interjections import interjection_reply
 
 
 # ============================================================
@@ -586,6 +587,8 @@ class DialogueEngine:
         style: dict | None = None,
         new_facts: list | None = None,
         reply_to: dict | None = None,
+        chat_history: list | None = None,
+        interjection_mode: bool = False,
     ) -> str:
 
         user_id = str(user_id)
@@ -673,12 +676,20 @@ class DialogueEngine:
         if not asks_name:
             event_line = event_reply(text)
 
+        interjection_line = None
+        if interjection_mode and not asks_name and not use_follow and not event_line:
+            interjection_line = interjection_reply(
+                text=text,
+                history=chat_history,
+                peer_id=str(peer_id or user_id),
+            )
+
         adult_line = None
-        if not asks_name and not use_follow and not event_line:
+        if not interjection_line and not asks_name and not use_follow and not event_line:
             adult_line = adult_topic_reply(text=text, user_id=user_id)
 
         topic_line = None
-        if not asks_name and not use_follow and not event_line:
+        if not interjection_line and not asks_name and not use_follow and not event_line:
             topic_line = topic_reply(
                 text=text,
                 history=context_history,
@@ -686,7 +697,7 @@ class DialogueEngine:
             )
 
         game_line = None
-        if not asks_name and not event_line:
+        if not interjection_line and not asks_name and not event_line:
             game_line = quiet_games.offer(
                 text=text,
                 user_id=user_id,
@@ -699,16 +710,16 @@ class DialogueEngine:
         lore_line = None
         live_line = None
 
-        if not game_line and not event_line:
+        if not game_line and not event_line and not interjection_line:
             lore_line = lore_reply(cleaned, history=context_history, conversation=ctx)
 
             if not lore_line:
                 live_line = liveliness_reply(cleaned, key=str(peer_id or user_id))
 
-        if game_line:
+        if game_line and not interjection_line:
             response = game_line
 
-        elif lore_line:
+        elif lore_line and not interjection_line:
             response = lore_line
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
@@ -723,6 +734,9 @@ class DialogueEngine:
 
         elif event_line:
             response = event_line
+
+        elif interjection_line:
+            response = interjection_line
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
@@ -927,6 +941,8 @@ def generate_response(
     style: dict | None = None,
     new_facts: list | None = None,
     reply_to: dict | None = None,
+    chat_history: list | None = None,
+    interjection_mode: bool = False,
 ) -> str:
 
     return dialogue_engine.respond(
@@ -937,4 +953,6 @@ def generate_response(
         style=style,
         new_facts=new_facts,
         reply_to=reply_to,
+        chat_history=chat_history,
+        interjection_mode=interjection_mode,
     )
