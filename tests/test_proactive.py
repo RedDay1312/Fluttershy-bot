@@ -61,6 +61,22 @@ class ProactiveEngineTests(unittest.TestCase):
         self.assertFalse(engine.is_due(peer, now=start + 300))
         self.assertEqual(engine.daily_count(peer, now=start + 300), 2)
 
+    def test_does_not_send_another_proactive_message_until_a_person_replies(self):
+        engine = ProactiveEngine(1, 1, 6)
+        peer = 2_000_000_010
+        start = 1_800_000_000
+        engine.register_activity(peer, now=start)
+
+        self.assertTrue(engine.is_due(peer, now=start + 60))
+        engine.mark_sent(peer, now=start + 60)
+
+        # Даже после новой паузы она ждёт ответ человека, а не пишет второй раз.
+        self.assertFalse(engine.is_due(peer, now=start + 60 * 60))
+
+        engine.register_activity(peer, now=start + 60 * 60)
+        self.assertFalse(engine.is_due(peer, now=start + 60 * 60 + 59))
+        self.assertTrue(engine.is_due(peer, now=start + 60 * 60 + 60))
+
     def test_contextual_prompt_uses_recent_topic(self):
         engine = ProactiveEngine()
         history = [
