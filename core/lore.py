@@ -486,7 +486,12 @@ def _direct_entity(text: str) -> str | None:
                          ("spoiler", KNOWLEDGE_BASE["spoiler"]["aliases"])):
         for alias in aliases:
             alias = _normalize(alias)
-            match = re.search(rf"\b{re.escape(alias)}\w*", normalized)
+            # «конфа/конфе/конфу» — самостоятельный сленг, а не корень
+            # для слов вроде «конференция».
+            if alias in {"конфа", "конфе", "конфу", "конфой"}:
+                match = re.search(rf"\b{re.escape(alias)}\b", normalized)
+            else:
+                match = re.search(rf"\b{re.escape(alias)}\w*", normalized)
             if match:
                 positions.append((match.start(), key))
                 break
