@@ -480,7 +480,7 @@ def handle_roleplay_action(
         return None
 
     for segment in candidates:
-        normalized = _normalize(segment)
+        normalized = segment.casefold().replace("ё", "е")
         has_target = bool(_ROLEPLAY_TARGET_RE.search(segment))
 
         if not reply_to_bot and not has_target:
