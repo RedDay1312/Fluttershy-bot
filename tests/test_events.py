@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from core.dialogue import generate_response
-from core.events import classify_event, is_hard_swearing
+from core.events import classify_event, is_hard_swearing, is_insult, INSULT_LINES
 from core.reactions import ReactionEngine
 
 
@@ -121,6 +121,29 @@ class EventTests(unittest.TestCase):
             fear_hit = heard.evaluate("мне очень страшно", user_id=12, peer_id="room-fear")
         self.assertTrue(fear_hit.should_reply)
         self.assertEqual(fear_hit.reason, "sharp_event")
+
+    def test_broader_insults_are_recognized_without_echoing_them(self):
+        samples = (
+            "ты тупица",
+            "он настоящий балбес",
+            "какой-то недоумок",
+            "да он лох",
+            "ну и позорник",
+            "ссыкло",
+            "ты неудачник",
+            "этот человек просто гнида",
+            "он ублюдок",
+            "ты нубас",
+        )
+        for index, text in enumerate(samples):
+            self.assertTrue(is_insult(text), text)
+            self.assertEqual(classify_event(text), "insult", text)
+
+        self.assertGreaterEqual(len(INSULT_LINES), 8)
+
+    def test_negated_insults_are_not_treated_as_name_calling(self):
+        for text in ("я не лох", "ты не идиот", "он не тупица"):
+            self.assertFalse(is_insult(text), text)
 
     def test_second_burst_of_swearing_waits(self):
         engine = ReactionEngine()
