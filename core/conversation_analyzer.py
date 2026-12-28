@@ -637,8 +637,8 @@ def situational_reply(text, history, conversation=None, emotion="neutral"):
 
     if emotion == "negative" and ctx["is_short"] and word and normalized not in YES | NO:
         return pick([
-            f"Слышу, что тебе непросто с {_about(word, 'этим')}. Не обязательно сразу объяснять красиво. Что случилось самым первым?",
-            f"Ох. {word.capitalize()} сейчас звучит тяжело. Я не буду отмахиваться. Хочешь выговориться или чтобы я просто посидела в чате?",
+            "Слышу, что тебе непросто. Не обязательно сразу объяснять красиво. Что случилось самым первым?",
+            "Ох... звучит тяжело. Я не буду отмахиваться. Хочешь выговориться или чтобы я просто посидела в чате?",
         ])
 
     if normalized in {"спасибо", "спс", "благодарю"} and (previous_raw or previous):

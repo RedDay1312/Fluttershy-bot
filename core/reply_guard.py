@@ -8,6 +8,7 @@
 
 import random
 import re
+from collections import deque
 from fractions import Fraction
 
 _MATH = re.compile(
@@ -30,7 +31,15 @@ _SAFE = [
     "Хм, я, честно говоря, не уверена. Может, подскажешь чуть подробнее?",
     "Ой, про это я, кажется, не знаю. Но мне интересно, что ты об этом думаешь.",
     "Я не хочу говорить наугад. Если расскажешь подробнее, попробую помочь.",
+    "Тут я могу ошибиться, поэтому не буду гадать. Расскажешь, что ты уже знаешь?",
+    "Про это мне нужно подумать. А что для тебя здесь самое важное?",
+    "Не могу сказать точно. Но если объяснишь, с чем это связано, будем разбираться вместе.",
+    "Хм, это не моя сильная сторона. Что ты сам об этом думаешь?",
+    "Я бы хотела помочь, но пока не знаю ответа. Что тебе самому кажется?",
 ]
+
+# Память на последние фразы: не выдаём одну и ту же отговорку подряд.
+_recent_safe = deque(maxlen=5)
 
 
 def _to_number(raw: str) -> Fraction:
@@ -84,6 +93,9 @@ def guard_reply(reply: str, intent: str = "unknown") -> str:
         return reply
 
     if _BAD.search(reply):
-        return random.choice(_SAFE)
+        choices = [line for line in _SAFE if line not in _recent_safe] or _SAFE
+        line = random.choice(choices)
+        _recent_safe.append(line)
+        return line
 
     return reply
