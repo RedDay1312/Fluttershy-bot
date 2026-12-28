@@ -139,6 +139,16 @@ class CrowdTests(unittest.TestCase):
         self.assertTrue(decision.should_reply)
         self.assertEqual(decision.intent, "sadness")
 
+    def test_private_message_uses_private_message_reason(self):
+        decision = self.engine().evaluate(
+            "привет",
+            user_id=101,
+            peer_id=101,
+            is_direct_message=True,
+        )
+        self.assertTrue(decision.should_reply)
+        self.assertEqual(decision.reason, "private_message")
+
 
 if __name__ == "__main__":
     unittest.main()

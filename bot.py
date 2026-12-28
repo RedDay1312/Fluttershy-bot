@@ -84,13 +84,11 @@ def remember_processed(message_key):
 
 
 def chat_allowed(peer_id: int, user_id: int) -> bool:
-    if peer_id == user_id:
-        return True
-
+    """Проверяет whitelist для всех диалогов, включая личные сообщения."""
     if not ALLOWED_PEER_IDS:
         return True
 
-    return peer_id in ALLOWED_PEER_IDS
+    return int(peer_id) in ALLOWED_PEER_IDS
 
 
 def call_compatible(function, values, fallback_args=None):

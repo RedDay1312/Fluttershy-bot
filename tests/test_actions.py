@@ -69,6 +69,15 @@ class RoleplayActionTests(unittest.TestCase):
             self.assertTrue(reply, command)
             self.assertIn(reply, ACTION_REPLIES[action])
 
+    def test_short_alias_does_not_match_inside_an_unrelated_word(self):
+        self.assertIsNone(
+            handle_roleplay_action("*погладил, не мешай*", user_id="rp-false-target")
+        )
+
+        reply = handle_action_command("!чай не мешай", user_id="command-false-target")
+        self.assertTrue(reply)
+        self.assertNotIn(reply, ACTION_REPLIES["tea"])
+
 
 if __name__ == "__main__":
     unittest.main()
