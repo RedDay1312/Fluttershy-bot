@@ -314,16 +314,19 @@ class DialogueEngine:
     # ПОЛУЧЕНИЕ СОСТОЯНИЯ ПОЛЬЗОВАТЕЛЯ
     # --------------------------------------------------------
 
-    def get_state(self, user_id: str) -> DialogueState:
+    def get_state(self, user_id: str, peer_id: str | None = None) -> DialogueState:
+        """Возвращает состояние конкретного пользователя в конкретном чате.
 
+        Один и тот же человек может писать боту в личку и в нескольких беседах.
+        История этих разговоров не должна смешиваться.
+        """
         user_id = str(user_id)
+        state_key = (str(peer_id) if peer_id is not None else "", user_id)
 
-        if user_id not in self.states:
-            self.states[user_id] = DialogueState(
-                user_id=user_id
-            )
+        if state_key not in self.states:
+            self.states[state_key] = DialogueState(user_id=user_id)
 
-        return self.states[user_id]
+        return self.states[state_key]
 
     # --------------------------------------------------------
     # ВЫБОР РЕПЛИКИ
@@ -593,7 +596,7 @@ class DialogueEngine:
 
         user_id = str(user_id)
 
-        state = self.get_state(user_id)
+        state = self.get_state(user_id, peer_id=peer_id)
 
         cleaned = clean_text(text).replace("ё", "е")
 
@@ -904,10 +907,9 @@ class DialogueEngine:
     # ПОЛУЧЕНИЕ ИСТОРИИ
     # --------------------------------------------------------
 
-    def get_history(self, user_id: str) -> list:
-
-        state = self.get_state(user_id)
-
+    def get_history(self, user_id: str, peer_id: str | None = None) -> list:
+        """История пользователя в указанном чате (без смешивания бесед)."""
+        state = self.get_state(user_id, peer_id=peer_id)
         return list(state.history)
 
     # --------------------------------------------------------
@@ -920,21 +922,13 @@ class DialogueEngine:
 
         expired = []
 
-        for user_id, state in self.states.items():
-
+        for state_key, state in list(self.states.items()):
             idle_time = now - state.last_interaction
-
             if idle_time > max_idle_hours * 3600:
-                expired.append(user_id)
+                expired.append(state_key)
 
-        for user_id in expired:
-
-            del self.states[user_id]
-
-            self.used_responses.pop(
-                user_id,
-                None
-            )
+        for state_key in expired:
+            self.states.pop(state_key, None)
 
 
 # ============================================================
