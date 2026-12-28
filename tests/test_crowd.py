@@ -92,7 +92,7 @@ class CrowdTests(unittest.TestCase):
             {"name": "Алексей", "text": current, "is_bot": False, "timestamp": now},
         ]
 
-        with patch("core.reactions.random.random", return_value=0.0):
+        with patch("core.reactions.random.random", return_value=1.0):
             decision = engine.evaluate(
                 current,
                 user_id=72,
@@ -117,7 +117,7 @@ class CrowdTests(unittest.TestCase):
         ]
         engine.peer_interjection_time[peer] = now - 30
 
-        with patch("core.reactions.random.random", return_value=0.0):
+        with patch("core.reactions.random.random", return_value=1.0):
             decision = engine.evaluate(
                 current,
                 user_id=73,
