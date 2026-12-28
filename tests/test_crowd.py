@@ -55,6 +55,79 @@ class CrowdTests(unittest.TestCase):
         self.assertEqual(decision.reason, "peer_just_spoke")
         self.assertTrue(engine_now)
 
+    def test_she_can_interject_with_a_correction_in_an_active_group_chat(self):
+        import time
+
+        engine = self.engine()
+        peer = "active-interjection-room"
+        now = time.time()
+        current = "Пауки — это насекомые."
+        history = [
+            {"name": "Алексей", "text": "Я вчера смотрел передачу о животных.", "is_bot": False, "timestamp": now - 6},
+            {"name": "Евгений", "text": "А я кое-что помню про пауков.", "is_bot": False, "timestamp": now - 3},
+            {"name": "Алексей", "text": current, "is_bot": False, "timestamp": now},
+        ]
+
+        with patch("core.reactions.random.random", return_value=0.0):
+            decision = engine.evaluate(
+                current,
+                user_id=71,
+                peer_id=peer,
+                chat_history=history,
+            )
+
+        self.assertTrue(decision.should_reply)
+        self.assertEqual(decision.reason, "group_interjection")
+
+    def test_she_does_not_interject_when_only_one_person_is_talking(self):
+        import time
+
+        engine = self.engine()
+        peer = "one-speaker-room"
+        now = time.time()
+        current = "Пауки — это насекомые."
+        history = [
+            {"name": "Алексей", "text": "Люблю животных.", "is_bot": False, "timestamp": now - 6},
+            {"name": "Алексей", "text": "Читаю про пауков.", "is_bot": False, "timestamp": now - 3},
+            {"name": "Алексей", "text": current, "is_bot": False, "timestamp": now},
+        ]
+
+        with patch("core.reactions.random.random", return_value=1.0):
+            decision = engine.evaluate(
+                current,
+                user_id=72,
+                peer_id=peer,
+                chat_history=history,
+            )
+
+        self.assertFalse(decision.should_reply)
+        self.assertNotEqual(decision.reason, "group_interjection")
+
+    def test_group_interjection_has_a_peer_wide_cooldown(self):
+        import time
+
+        engine = self.engine()
+        peer = "interjection-cooldown-room"
+        now = time.time()
+        current = "Пауки — это насекомые."
+        history = [
+            {"name": "Алексей", "text": "Животные интересны.", "is_bot": False, "timestamp": now - 6},
+            {"name": "Евгений", "text": "Особенно пауки.", "is_bot": False, "timestamp": now - 3},
+            {"name": "Алексей", "text": current, "is_bot": False, "timestamp": now},
+        ]
+        engine.peer_interjection_time[peer] = now - 30
+
+        with patch("core.reactions.random.random", return_value=1.0):
+            decision = engine.evaluate(
+                current,
+                user_id=73,
+                peer_id=peer,
+                chat_history=history,
+            )
+
+        self.assertFalse(decision.should_reply)
+        self.assertNotEqual(decision.reason, "group_interjection")
+
     def test_sadness_can_still_draw_her_in_when_the_room_is_quiet(self):
         engine = self.engine()
         with patch("core.reactions.random.random", return_value=0.0):
