@@ -83,3 +83,92 @@ def test_reply_info_handles_missing_reply():
         reply_message = None
 
     assert bot.reply_info(Message()) is None
+
+
+def test_sglypa_has_many_topic_specific_answers():
+    from core.lore import KNOWLEDGE_BASE
+
+    assert len(KNOWLEDGE_BASE["sglypa"]["facts"]) >= 8
+    checks = [
+        ("Почему Сглыпа такой шумный?", ("эмоциональный", "увлекается", "общительный")),
+        ("Почему он квакает?", ("квак", "дожд")),
+        ("Что он любит делать?", ("мош", "дожд", "истори")),
+        ("Как вы познакомились?", ("тропин", "домик")),
+        ("Расскажи историю про Сглыпу", ("зайчон", "искать")),
+        ("Он правда чат-бот?", ("чат-бот", "бот")),
+    ]
+    for question, expected in checks:
+        answer = lore_reply(question)
+        assert answer
+        assert any(token in answer.lower() for token in expected), (question, answer)
+
+
+def test_sglypa_unknown_personal_facts_are_not_invented():
+    for question, marker in [
+        ("Сколько Сглыпе лет?", "не рассказывала"),
+        ("Какого цвета Сглыпа?", "не описывала"),
+        ("Кто его родители?", "ничего определенного"),
+    ]:
+        answer = lore_reply(question)
+        assert answer and marker in answer.lower(), (question, answer)
+
+
+def test_spoilerna_has_answers_for_purpose_rules_and_privacy():
+    checks = [
+        ("Для чего нужна Спойлерная?", ("поддерж", "пережив")),
+        ("Какие правила в Спойлерной?", ("официальн", "уваж")),
+        ("Можно ли рассказать секрет в Спойлерной?", ("конфиденциальность", "личн")),
+        ("Это настоящая лечебница?", ("больниц", "медицин")),
+        ("Кто создал Спойлерную?", ("не рассказывали", "не знаю")),
+        ("Кто администратор беседы?", ("не знаю", "неизвест")),
+    ]
+    for question, expected in checks:
+        answer = lore_reply(question)
+        assert answer
+        assert any(token in answer.lower() for token in expected), (question, answer)
+
+
+def test_lore_understands_followup_about_sglypa():
+    history = [
+        {"role": "user", "text": "Расскажи про Сглыпу."},
+        {"role": "assistant", "text": "Сглыпа — мой давний друг-лягушка."},
+    ]
+    answer = lore_reply("А почему он такой шумный?", history=history)
+    assert answer and any(token in answer.lower() for token in ("эмоциональный", "увлекается", "общительный"))
+
+
+def test_lore_understands_followup_about_spoilerna():
+    history = [
+        {"role": "user", "text": "Что такое Спойлерная?"},
+        {"role": "assistant", "text": "Это наша общая беседа, где можно поддерживать друг друга."},
+    ]
+    answer = lore_reply("А кто там обычно общается?", history=history)
+    assert answer and ("участник" in answer.lower() or "люди" in answer.lower())
+
+
+def test_lore_does_not_attach_unrelated_message_to_old_topic():
+    history = [{"role": "assistant", "text": "Сглыпа — мой друг-лягушка."}]
+    assert lore_reply("Сегодня я купил новый компьютер.", history=history) is None
+
+
+def test_lore_switches_to_the_latest_explicit_entity():
+    history = [
+        {"role": "assistant", "text": "Сглыпа — мой друг."},
+        {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
+    ]
+    answer = lore_reply("А что там происходит?", history=history)
+    assert answer and any(word in answer.lower() for word in ("беседа", "поддерж", "общ"))
+
+
+def test_dialogue_engine_carries_sglypa_topic_into_followup():
+    engine = DialogueEngine()
+    engine.respond("Расскажи про Сглыпу.", user_id="lore-followup-sglypa", username="Аня")
+    answer = engine.respond("А почему он такой шумный?", user_id="lore-followup-sglypa", username="Аня")
+    assert any(word in answer.lower() for word in ("эмоциональный", "увлекается", "общительный"))
+
+
+def test_dialogue_engine_carries_spoilerna_topic_into_followup():
+    engine = DialogueEngine()
+    engine.respond("Что такое Спойлерная?", user_id="lore-followup-spoiler", username="Аня")
+    answer = engine.respond("А кто там обычно общается?", user_id="lore-followup-spoiler", username="Аня")
+    assert any(word in answer.lower() for word in ("участник", "люди"))
