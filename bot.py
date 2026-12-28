@@ -24,6 +24,7 @@ from core.learning import learn_from_message
 from core.context import add_context_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
+from core.chat_log import record as record_chat, recent as recent_chat
 
 
 def log(message):
@@ -247,6 +248,9 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     Возвращает (текст ответа или None, decision).
     """
 
+    # Видим всю беседу, а не только свою пару «пользователь—бот».
+    record_chat(peer_id, username, text)
+
     decision = reaction_engine.evaluate(
         text=text,
         user_id=user_id,
@@ -324,6 +328,8 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         decision.intent,
         decision.emotion,
     )
+
+    record_chat(peer_id, BOT_NAME, response, is_bot=True)
 
     add_bot_context(
         peer_id,

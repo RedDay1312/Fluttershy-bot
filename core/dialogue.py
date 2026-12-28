@@ -22,6 +22,8 @@ from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
 from core.games import quiet_games
 from core.events import event_aside, event_reply
+from core.llm import generate_reply, llm_enabled
+from core.chat_log import recent as recent_chat
 
 
 # ============================================================
@@ -191,7 +193,6 @@ DIALOGUES = {
         "Можешь рассказать немного подробнее?",
         "Ой... Я не совсем поняла, но мне интересно.",
         "Хи-хи... И что было дальше?",
-        "Я держусь за то, что ты уже сказал, а не за пустую паузу.",
     ],
 }
 
@@ -234,7 +235,6 @@ FOLLOWUP_LINES = {
         "Ничего страшного. Скажи, как тебе удобнее.",
     ],
     "unsure": [
-        "Ничего, можно не решать прямо сейчас.",
         "Хм... Давай подумаем вместе, без спешки.",
         "Я тоже иногда не знаю, что ответить. Это нормально.",
     ],
@@ -424,7 +424,7 @@ class DialogueEngine:
 
         lines = {
             "name": f"Приятно познакомиться, {value}.",
-            "interest": f"Ой... тебе нравится {value}? Я это запомню.",
+            "interest": f"Ой... тебе нравится {value}?",
             "dislike": f"Поняла. {value} тебе не по душе — не буду на этом настаивать.",
             "pet": f"О-о, питомец! {value}. Расскажешь о нём ещё?",
             "plan": f"Звучит бережно. {value} — я тихонько буду держать за тебя кулачки.",
@@ -444,12 +444,12 @@ class DialogueEngine:
             return ""
 
         lines = {
-            "name": f"Я помню, что тебя зовут {value}.",
+            "name": f"Тебя зовут {value}.",
             "interest": f"Кстати... ты ведь любишь {value}.",
-            "dislike": f"И я помню, что тебе не нравится {value}.",
+            "dislike": f"Тебе не нравится {value}.",
             "pet": f"Как там твой питомец? Ты рассказывал: {value}.",
             "plan": f"Ты ведь собирался: {value}. Получилось?",
-            "personal": f"Ты говорил мне: {value}. Я это помню.",
+            "personal": f"Ты говорил: {value}.",
             "family": f"Ты упоминал семью — {value}.",
             "experience": f"Ты как-то говорил: {value}.",
         }
@@ -468,7 +468,7 @@ class DialogueEngine:
 
             if category == "name" and value:
                 name = self.prettify(category, value)
-                return f"Тебя зовут {name}. Я запомнила."
+                return f"Тебя зовут {name}."
 
         if username and not str(username).isdigit():
             first = str(username).split()[0]
@@ -481,8 +481,26 @@ class DialogueEngine:
 
         return (
             "Ох... Кажется, ты ещё не говорил, как тебя зовут. "
-            "Если хочешь, я запомню."
+            "Расскажешь?"
         )
+
+    def facts_for_llm(self, user_id: str) -> list[str]:
+
+        try:
+            facts = memory.get_facts(user_id, limit=8)
+        except Exception:
+            return []
+
+        result = []
+
+        for fact in facts:
+            category, value = self.fact_text(fact)
+            value = self.prettify(category, value)
+
+            if value:
+                result.append(f"{category}: {value}")
+
+        return result
 
     def weave_known_fact(self, user_id: str) -> str:
 
@@ -668,11 +686,29 @@ class DialogueEngine:
                 emotion=emotion,
             )
 
+        llm_line = None
+        from_llm = False
+
+        if llm_enabled() and not game_line and not event_line and not (
+            person.get("mode") == "replace" and person.get("line") and not asks_name
+        ):
+            llm_line = self.llm_answer(
+                text=text,
+                user_id=user_id,
+                username=username,
+                peer_id=peer_id,
+                emotion=emotion,
+            )
+
         if game_line:
             response = game_line
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
+
+        elif llm_line:
+            response = llm_line
+            from_llm = True
 
         elif asks_name:
             response = self.remember_about(user_id, username)
@@ -735,6 +771,9 @@ class DialogueEngine:
                 ]
 
                 response += " " + random.choice(extra_questions)
+
+        if from_llm:
+            return self._finish(state, text, response, intent, emotion)
 
         if new_facts:
             note = self.acknowledge(new_facts[0])
@@ -806,6 +845,10 @@ class DialogueEngine:
 
         response = self.apply_style(response, style)
 
+        return self._finish(state, text, response, intent, emotion)
+
+    def _finish(self, state, text, response, intent, emotion) -> str:
+
         state.last_response = response
         state.last_intent = intent
         state.last_interaction = time.time()
@@ -820,6 +863,28 @@ class DialogueEngine:
         })
 
         return response
+
+    def llm_answer(self, text, user_id, username, peer_id, emotion) -> str | None:
+
+        if peer_id is None:
+            transcript = []
+        else:
+            transcript = recent_chat(str(peer_id), limit=16)
+
+        # Текущее сообщение уже записано в ленту и передаётся отдельно — убираем дубль.
+        if transcript and transcript[-1].get("text") == (text or "").strip():
+            transcript = transcript[:-1]
+
+        speaker = username if username and not str(username).isdigit() else "собеседник"
+
+        reply = generate_reply(
+            text=text,
+            speaker=speaker,
+            transcript=transcript,
+            facts=self.facts_for_llm(str(user_id)),
+        )
+
+        return reply
 
     # --------------------------------------------------------
     # ПОЛУЧЕНИЕ ИСТОРИИ
