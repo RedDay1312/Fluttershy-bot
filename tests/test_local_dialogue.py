@@ -175,3 +175,19 @@ def test_lore_does_not_match_unrelated_text():
 def test_spoilerna_clinic_question_has_a_specific_answer():
     answer = lore_reply("Спойлерная — это настоящая лечебница?")
     assert answer in ANSWERS["spoiler"]["healing"]
+
+
+def test_dialogue_history_is_isolated_between_chats_for_same_user():
+    engine = DialogueEngine()
+    engine.respond(
+        "Я люблю котов.",
+        user_id="same-user-multiple-chats",
+        username="Аня",
+        peer_id="room-one",
+    )
+
+    first_chat = engine.get_history("same-user-multiple-chats", peer_id="room-one")
+    second_chat = engine.get_history("same-user-multiple-chats", peer_id="room-two")
+
+    assert any(item["text"] == "Я люблю котов." for item in first_chat)
+    assert second_chat == []
