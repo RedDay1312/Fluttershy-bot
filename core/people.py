@@ -535,16 +535,13 @@ class PeopleEngine:
                 }
 
         if speaker:
-            # Если сам участник пишет о своей узнаваемой теме,
-            # Флаттершай реагирует на неё, а не выдаёт случайное приветствие.
+            # Реагируем только на тему, которую участник сам написал.
+            # Случайные приветствия ("Рустам, привет!") больше не дописываются
+            # к любому ответу: это давало повтор и обращение по имени в каждом сообщении.
+            self._speaker_gap[user_id] += 1
             topic_line = self._topic_line(speaker, text)
             if topic_line:
                 return {"mode": "aside", "line": topic_line}
-
-            self._speaker_gap[user_id] += 1
-            # Не приклеивать характер к каждому обычному сообщению.
-            if self._speaker_gap[user_id] == 1 or self._speaker_gap[user_id] % 4 == 0:
-                return {"mode": "aside", "line": random.choice(speaker["speaker"])}
 
         return {"mode": "none", "line": ""}
 
