@@ -73,6 +73,16 @@ def test_useful_animal_and_nature_details_are_recognized():
         assert has_interjection_opportunity(text), text
 
 
+def test_unrelated_words_do_not_trigger_animal_facts():
+    for text in (
+        "Это совершенно обычный день.",
+        "С дерева упал лист.",
+        "Посмотрел китайский фильм.",
+        "Которая из этих книг тебе нравится?",
+    ):
+        assert InterjectionEngine.match(text) is None, text
+
+
 def test_fun_facts_are_suppressed_during_distressing_messages():
     for text in (
         "Мой кролик умер вчера.",
@@ -110,6 +120,17 @@ def test_interjection_requires_current_message_to_be_the_latest_chat_message():
     text = "Пауки — это насекомые."
     history = group_history("Другая реплика")
     assert interjection_reply(text, history=history, peer_id="stale-current") is None
+
+
+def test_stale_messages_do_not_form_an_active_discussion():
+    text = "Пауки — это насекомые."
+    now = time.time()
+    history = [
+        {"name": "Алексей", "text": "Я люблю животных.", "is_bot": False, "timestamp": now - 600},
+        {"name": "Евгений", "text": "Читаю про пауков.", "is_bot": False, "timestamp": now - 500},
+        {"name": "Алексей", "text": text, "is_bot": False, "timestamp": now},
+    ]
+    assert interjection_reply(text, history=history, peer_id="stale-room") is None
 
 
 def test_bot_messages_do_not_count_as_chat_participants():
