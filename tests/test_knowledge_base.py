@@ -1,0 +1,70 @@
+import os
+import sys
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import core.live_info as live
+from core.knowledge_base import knowledge_reply, _items
+
+
+def test_knowledge_base_loads_items():
+    assert len(_items()) >= 40
+
+
+def test_capital_question_is_answered():
+    assert knowledge_reply("столица Японии?") == "Столица Японии — Токио."
+
+
+def test_term_definition_matches_by_term():
+    assert knowledge_reply("что такое инфляция").startswith("Инфляция")
+
+
+def test_all_keywords_must_match():
+    assert knowledge_reply("столица") is None
+
+
+def test_unrelated_text_returns_none():
+    assert knowledge_reply("сколько будет 2+2") is None
+
+
+def test_weather_without_coordinates_is_honest(monkeypatch):
+    monkeypatch.delenv("FLUTTERSHY_LAT", raising=False)
+    monkeypatch.delenv("FLUTTERSHY_LON", raising=False)
+    line = live.weather_reply("какая погода?")
+    assert "не могу" in line
+
+
+def test_weather_with_coordinates_uses_fetch(monkeypatch):
+    monkeypatch.setenv("FLUTTERSHY_LAT", "60.17")
+    monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
+    live._WEATHER_CACHE.update({"at": 0.0, "value": None})
+    fake = lambda lat, lon: {"temperature_2m": -3.4, "weather_code": 71, "wind_speed_10m": 4.2}
+    line = live.weather_reply("какая погода сейчас?", fetch=fake)
+    assert "-3°" in line and "снег" in line
+
+
+def test_weather_fetch_failure_is_honest(monkeypatch):
+    monkeypatch.setenv("FLUTTERSHY_LAT", "60.17")
+    monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
+    live._WEATHER_CACHE.update({"at": 0.0, "value": None})
+    line = live.weather_reply("какая погода?", fetch=lambda lat, lon: None)
+    assert "не получается" in line
+
+
+def test_holiday_reply_without_package_is_honest(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "holidays":
+            raise ImportError
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    assert "календарь" in live.holiday_reply("какой сегодня праздник?", today=date(2026, 1, 1))
+
+
+def test_unrelated_text_gets_no_live_info():
+    assert live.weather_reply("сколько будет 2+2") is None
+    assert live.holiday_reply("сколько будет 2+2") is None

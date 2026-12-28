@@ -26,6 +26,8 @@ from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
+from core.knowledge_base import knowledge_reply
+from core.live_info import holiday_reply, weather_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
@@ -741,6 +743,12 @@ class DialogueEngine:
                 world_line = world_reply(cleaned)
             if not status_line and not world_line:
                 everyday_line = everyday(cleaned)
+            if not status_line and not world_line and not everyday_line:
+                everyday_line = (
+                    weather_reply(cleaned)
+                    or holiday_reply(cleaned)
+                    or knowledge_reply(cleaned)
+                )
 
         # Тематические ответы выбираются локальными обработчиками.
         lore_line = None
@@ -884,10 +892,10 @@ class DialogueEngine:
         ):
             first = str(username).split()[0]
 
-            if first and first.lower() not in response.lower() and random.random() < 0.55:
+            if not ready_line and first and first.lower() not in response.lower() and random.random() < 0.55:
                 response = f"{first}... {response}"
 
-        if not game_line:
+        if not game_line and not ready_line:
             response = voice_engine.enhance(
                 response=response,
                 text=text,
