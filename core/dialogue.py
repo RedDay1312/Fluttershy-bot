@@ -694,12 +694,11 @@ class DialogueEngine:
         if game_line:
             response = game_line
 
-        elif person.get("mode") == "replace" and person.get("line") and not asks_name:
-            response = person["line"]
-
-
         elif lore_line:
             response = lore_line
+
+        elif person.get("mode") == "replace" and person.get("line") and not asks_name:
+            response = person["line"]
 
         elif asks_name:
             response = self.remember_about(user_id, username)
