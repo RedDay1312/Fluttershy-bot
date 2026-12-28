@@ -89,3 +89,9 @@ def test_long_message_is_not_a_thread_follow_up():
 
 def test_no_thread_without_previous_reply():
     assert bot.continues_thread("peer-never", "user-never", "а ты?") is False
+
+
+def test_bot_spoke_recently_gate():
+    bot.remember_bot_spoke("peer-spoke")
+    assert bot.bot_spoke_recently("peer-spoke") is True
+    assert bot.bot_spoke_recently("peer-never-spoke") is False

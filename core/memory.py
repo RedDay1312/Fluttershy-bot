@@ -67,6 +67,10 @@ class Memory:
                 connection.execute(
                     "PRAGMA foreign_keys = ON"
                 )
+                # WAL и synchronous=NORMAL: коммиты заметно дешевле. Данные не теряются
+                # при падении процесса; при отключении питания последняя запись может пропасть.
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute("PRAGMA synchronous = NORMAL")
 
                 yield connection
 

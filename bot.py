@@ -331,6 +331,21 @@ async def fetch_reply_payload(message):
     return getattr(item, "reply_message", None)
 
 
+# Когда бот последний раз писал в беседе. Цитату своего сообщения дочитываем
+# только в таких беседах, иначе это лишний запрос к API на каждое сообщение.
+BOT_SPOKE_WINDOW_SECONDS = 900
+_bot_spoke_at: dict = {}
+
+
+def remember_bot_spoke(peer_id) -> None:
+    _bot_spoke_at[str(peer_id)] = time.time()
+
+
+def bot_spoke_recently(peer_id) -> bool:
+    last = _bot_spoke_at.get(str(peer_id))
+    return last is not None and time.time() - last <= BOT_SPOKE_WINDOW_SECONDS
+
+
 # Когда бот последний раз отвечал конкретному человеку в беседе.
 # Если человек продолжает разговор короткой репликой, это обращение к боту.
 THREAD_WINDOW_SECONDS = 120
@@ -697,7 +712,7 @@ def run_vk():
             reply_source = message
 
             # В групповом чате дочитываем цитату, если событие её не содержит.
-            if not has_reply and not private:
+            if not has_reply and not private and bot_spoke_recently(peer_id):
                 fetched_reply = await fetch_reply_payload(message)
                 if fetched_reply:
                     reply_source = _ReplyHolder(fetched_reply)
@@ -783,6 +798,7 @@ def run_vk():
 
             await asyncio.sleep(delay)
             await message.answer(response)
+            remember_bot_spoke(peer_id)
 
         except Exception as error:
             log(f"Критическая ошибка обработки сообщения: {error}")

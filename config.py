@@ -92,8 +92,9 @@ CONTEXT_SIZE = 25
 # АНТИСПАМ
 # ==========================================
 
-MIN_REPLY_DELAY = 1.0
-MAX_REPLY_DELAY = 3.0
+# Пауза перед ответом (сек). Меньше — быстрее ответ. Переменные окружения переопределяют.
+MIN_REPLY_DELAY = float(os.getenv("FLUTTERSHY_MIN_DELAY", "0.4"))
+MAX_REPLY_DELAY = float(os.getenv("FLUTTERSHY_MAX_DELAY", "1.5"))
 
 DUPLICATE_PROTECTION = True
 
