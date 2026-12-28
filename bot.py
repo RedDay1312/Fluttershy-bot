@@ -31,6 +31,7 @@ from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.chat_log import record as record_chat, recent as recent_chat
 from core.proactive import ProactiveEngine
+from core.vk_utils import is_own_community_message
 
 
 def log(message):
@@ -290,25 +291,14 @@ def save_action_exchange(
     )
 
 
-def replied_to_community(message) -> bool:
+def replied_to_bot(message, bot_group_id=None) -> bool:
+    """True only when the reply targets this bot's own VK community."""
     reply = getattr(message, "reply_message", None)
-
-    if not reply:
-        return False
-
-    if isinstance(reply, dict):
-        from_id = reply.get("from_id")
-    else:
-        from_id = getattr(reply, "from_id", None)
-
-    try:
-        return int(from_id) < 0
-    except (TypeError, ValueError):
-        return False
+    return is_own_community_message(reply, bot_group_id)
 
 
-def reply_info(message):
-    """Сообщение, на которое ответил собеседник: текст и кто его написал."""
+def reply_info(message, bot_group_id=None):
+    """Сообщение, на которое ответил собеседник: текст и автор."""
 
     reply = getattr(message, "reply_message", None)
 
@@ -317,22 +307,18 @@ def reply_info(message):
 
     if isinstance(reply, dict):
         text = reply.get("text")
-        from_id = reply.get("from_id")
     else:
         text = getattr(reply, "text", None)
-        from_id = getattr(reply, "from_id", None)
-
-    try:
-        from_bot = int(from_id) < 0
-    except (TypeError, ValueError):
-        from_bot = False
 
     text = (text or "").strip()
 
     if not text:
         return None
 
-    return {"text": text, "from_bot": from_bot}
+    return {
+        "text": text,
+        "from_bot": is_own_community_message(reply, bot_group_id),
+    }
 
 
 def consider_message(text, user_id, peer_id, username, private=False, addressed_extra=False, reply_to=None):
@@ -510,6 +496,43 @@ def run_vk():
     bot = Bot(token=token)
     username_cache = {}
 
+    # Не путать сообщения нашего сообщества с сообщениями любых других
+    # VK-ботов: у всех сообществ from_id отрицательный.
+    raw_group_id = getattr(bot, "group_id", None)
+    try:
+        bot_group_id = abs(int(raw_group_id)) if raw_group_id is not None else None
+    except (TypeError, ValueError, OverflowError):
+        bot_group_id = None
+    bot_group_id_lookup_attempted = bot_group_id is not None
+
+    async def get_bot_group_id():
+        nonlocal bot_group_id, bot_group_id_lookup_attempted
+
+        if bot_group_id is not None or bot_group_id_lookup_attempted:
+            return bot_group_id
+
+        bot_group_id_lookup_attempted = True
+
+        try:
+            groups = await bot.api.groups.get_by_id()
+            group_items = groups if isinstance(groups, (list, tuple)) else [groups]
+
+            if group_items:
+                group = group_items[0]
+                value = group.get("id") if isinstance(group, dict) else getattr(group, "id", None)
+                if value is not None:
+                    bot_group_id = abs(int(value))
+        except Exception as error:
+            log(f"Не удалось определить ID сообщества бота: {error}")
+
+        if bot_group_id is None:
+            log(
+                "ID сообщества бота не определён. Ответы на сообщения "
+                "других сообществ не будут считаться обращением к Флаттершай."
+            )
+
+        return bot_group_id
+
     async def get_username(user_id):
         user_id = int(user_id)
 
@@ -562,6 +585,11 @@ def run_vk():
             if remember_processed(f"{peer_id}:{message_key}"):
                 return
 
+            # Учитываем любую активность человека в группе, даже если это
+            # стикер, фото или голосовое сообщение без текстовой подписи.
+            if proactive_engine.is_group_peer(peer_id):
+                proactive_engine.register_activity(peer_id)
+
             if not text.strip():
                 return
 
@@ -570,10 +598,9 @@ def run_vk():
 
             username = await get_username(user_id)
             private = peer_id == user_id
-            reply_context = reply_info(message)
-
-            if proactive_engine.is_group_peer(peer_id):
-                proactive_engine.register_activity(peer_id)
+            has_reply = bool(getattr(message, "reply_message", None))
+            bot_group_id = await get_bot_group_id() if has_reply else None
+            reply_context = reply_info(message, bot_group_id=bot_group_id)
 
             # Сначала обрабатываем !команды. Затем — RP-действия:
             # *погладил* в ответ на реплику Флаттершай тоже считается действием.
@@ -612,7 +639,7 @@ def run_vk():
                 peer_id,
                 username,
                 private,
-                replied_to_community(message),
+                replied_to_bot(message, bot_group_id=bot_group_id),
                 reply_to=reply_context,
             )
 
