@@ -3,6 +3,7 @@ import inspect
 import os
 import random
 import re
+import time
 import sys
 from collections import OrderedDict
 
@@ -330,6 +331,35 @@ async def fetch_reply_payload(message):
     return getattr(item, "reply_message", None)
 
 
+# Когда бот последний раз отвечал конкретному человеку в беседе.
+# Если человек продолжает разговор короткой репликой, это обращение к боту.
+THREAD_WINDOW_SECONDS = 120
+_last_bot_talk: dict = {}
+
+
+def remember_bot_talk(peer_id, user_id) -> None:
+    _last_bot_talk[(str(peer_id), str(user_id))] = time.time()
+
+
+def continues_thread(peer_id, user_id, text) -> bool:
+    """Короткая реплика сразу после ответа боту этому же человеку."""
+
+    last = _last_bot_talk.get((str(peer_id), str(user_id)))
+    if last is None or time.time() - last > THREAD_WINDOW_SECONDS:
+        return False
+
+    return len((text or "").split()) <= 12
+
+
+def tags_bot(raw_text, bot_group_id) -> bool:
+    """True, если в тексте есть тег сообщества бота: [club{id}|подпись]."""
+
+    if not bot_group_id or not raw_text:
+        return False
+
+    return bool(re.search(rf"\[club{abs(int(bot_group_id))}\|", raw_text))
+
+
 def replied_to_bot(message, bot_group_id=None) -> bool:
     """True only when the reply targets this bot's own VK community."""
     reply = getattr(message, "reply_message", None)
@@ -452,6 +482,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     record_chat(peer_id, BOT_NAME, response, is_bot=True)
+    remember_bot_talk(peer_id, user_id)
 
     add_bot_context(
         peer_id,
@@ -673,13 +704,30 @@ def run_vk():
                     has_reply = True
                     log("[TRACE] цитата дочитана через messages.getById")
 
-            bot_group_id = await get_bot_group_id(message) if has_reply else None
+            raw_text = getattr(message, "text", "") or ""
+            has_club_tag = bool(re.search(r"\[club\d+\|", raw_text))
+
+            # ID сообщества нужен и для ответа боту, и для тега вида [club123|Имя].
+            bot_group_id = (
+                await get_bot_group_id(message)
+                if (has_reply or has_club_tag)
+                else None
+            )
             reply_context = reply_info(reply_source, bot_group_id=bot_group_id)
             is_reply_to_bot = replied_to_bot(reply_source, bot_group_id=bot_group_id)
 
+            # Тег сообщества: @Флаттершай в VK даёт [club{id}|подпись]. Подпись может
+            # не совпасть с алиасами, поэтому смотрим на сам ID.
+            is_tagged_bot = tags_bot(raw_text, bot_group_id)
+            if has_club_tag and bot_group_id is None:
+                log("[TRACE] тег сообщества есть, но ID сообщества не определён")
+
+            in_thread = continues_thread(peer_id, user_id, text)
+            addressed_by_message = is_reply_to_bot or is_tagged_bot or in_thread
+
             log(
                 f"[TRACE] вход peer={peer_id} from={user_id} private={private} "
-                f"reply={has_reply} reply_to_bot={is_reply_to_bot} "
+                f"reply={has_reply} reply_to_bot={is_reply_to_bot} tagged_bot={is_tagged_bot} "
                 f"bot_group_id={bot_group_id} text={text[:80]!r}"
             )
 
@@ -720,7 +768,7 @@ def run_vk():
                 peer_id,
                 username,
                 private,
-                is_reply_to_bot,
+                addressed_by_message,
                 reply_to=reply_context,
             )
 

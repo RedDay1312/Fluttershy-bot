@@ -53,3 +53,39 @@ def test_reply_to_community_is_detected_after_fetch():
 def test_fetch_returns_none_without_reply():
     payload = {"items": [{"text": "без цитаты"}]}
     assert asyncio.run(bot.fetch_reply_payload(_FakeMessage(payload))) is None
+
+
+def test_tag_of_bot_community_is_detected_by_id():
+    assert bot.tags_bot("[club241724978|Флаттершай] привет", 241724978) is True
+
+
+def test_tag_of_other_community_is_not_the_bot():
+    assert bot.tags_bot("[club999|Кто-то] привет", 241724978) is False
+
+
+def test_tag_without_known_group_id_is_not_detected():
+    assert bot.tags_bot("[club241724978|Флаттершай] привет", None) is False
+
+
+def test_plain_text_is_not_a_tag():
+    assert bot.tags_bot("Флаттершай привет", 241724978) is False
+
+
+def test_short_follow_up_after_bot_reply_continues_thread():
+    bot.remember_bot_talk("peer-thread", "user-thread")
+    assert bot.continues_thread("peer-thread", "user-thread", "а ты?") is True
+
+
+def test_other_user_is_not_in_thread():
+    bot.remember_bot_talk("peer-thread2", "user-a")
+    assert bot.continues_thread("peer-thread2", "user-b", "а ты?") is False
+
+
+def test_long_message_is_not_a_thread_follow_up():
+    bot.remember_bot_talk("peer-thread3", "user-long")
+    long_text = " ".join(["слово"] * 20)
+    assert bot.continues_thread("peer-thread3", "user-long", long_text) is False
+
+
+def test_no_thread_without_previous_reply():
+    assert bot.continues_thread("peer-never", "user-never", "а ты?") is False
