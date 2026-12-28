@@ -220,6 +220,7 @@ class ProactiveEngine:
         self._last_activity: dict[str, float] = {}
         self._idle_seconds: dict[str, float] = {}
         self._daily_counts: dict[str, tuple[str, int]] = {}
+        self._awaiting_human_reply: set[str] = set()
         self._recent_prompts = defaultdict(lambda: deque(maxlen=10))
         self._lock = threading.RLock()
 
@@ -246,6 +247,8 @@ class ProactiveEngine:
         with self._lock:
             self._last_activity[key] = current
             self._idle_seconds[key] = self._new_idle_delay()
+            # После ответа людей снова можно будет начать новую тему.
+            self._awaiting_human_reply.discard(key)
 
     def tracked_peers(self) -> list[str]:
         with self._lock:
@@ -275,6 +278,11 @@ class ProactiveEngine:
         today = self._day_key(current)
 
         with self._lock:
+            # Не отправляем второе самостоятельное сообщение подряд,
+            # пока после предыдущего не ответил хотя бы один участник.
+            if key in self._awaiting_human_reply:
+                return False
+
             last_activity = self._last_activity.get(key)
             idle_seconds = self._idle_seconds.get(key)
             if last_activity is None or idle_seconds is None:
@@ -298,6 +306,7 @@ class ProactiveEngine:
             self._daily_counts[key] = (today, count + 1)
             self._last_activity[key] = current
             self._idle_seconds[key] = self._new_idle_delay()
+            self._awaiting_human_reply.add(key)
 
     def build_message(self, peer_id, history: list[dict] | None = None) -> str:
         key = str(peer_id)
