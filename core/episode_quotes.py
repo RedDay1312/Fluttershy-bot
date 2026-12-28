@@ -307,7 +307,8 @@ class EpisodeQuoteEngine:
     @staticmethod
     def _normalize(text):
         value = (text or "").casefold().replace("ё", "е")
-        return re.sub(r"[^a-zа-я0-9 ]+", " ", value).strip()
+        value = re.sub(r"[^a-zа-я0-9 ]+", " ", value)
+        return re.sub(r"\s+", " ", value).strip()
 
     def _matching_quotes(self, normalized):
         return [
