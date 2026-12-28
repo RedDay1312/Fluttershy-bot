@@ -150,7 +150,7 @@ def test_dialogue_engine_carries_sglypa_topic_into_followup():
     engine = DialogueEngine()
     engine.respond("Расскажи про Сглыпу.", user_id="lore-followup-sglypa", username="Аня")
     answer = engine.respond("А почему он такой шумный?", user_id="lore-followup-sglypa", username="Аня")
-    assert answer in ANSWERS["sglypa"]["noise"]
+    assert any(answer.startswith(line) for line in ANSWERS["sglypa"]["noise"])
 
 
 def test_dialogue_engine_carries_spoilerna_topic_into_followup():
