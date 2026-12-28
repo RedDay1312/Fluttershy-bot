@@ -572,24 +572,37 @@ class PeopleEngine:
                 }
 
         if speaker:
+            # Если сам участник пишет о своей узнаваемой теме,
+            # Флаттершай реагирует на неё, а не выдаёт случайное приветствие.
+            topic_line = self._topic_line(speaker, text)
+            if topic_line:
+                return {"mode": "aside", "line": topic_line}
+
             self._speaker_gap[user_id] += 1
-            # Не приклеивать характер к каждому сообщению.
+            # Не приклеивать характер к каждому обычному сообщению.
             if self._speaker_gap[user_id] == 1 or self._speaker_gap[user_id] % 4 == 0:
                 return {"mode": "aside", "line": random.choice(speaker["speaker"])}
 
         return {"mode": "none", "line": ""}
 
-    def _line_for(self, person: dict, text: str) -> str:
+    def _topic_line(self, person: dict, text: str) -> str | None:
         normalized = _norm(text)
 
-        # Сначала выбираем узкую тематическую реакцию, если сообщение
-        # действительно касается известного интереса участника.
         for topic in person.get("topic_replies", {}).values():
             triggers = topic.get("triggers", ())
             if any(trigger in normalized for trigger in triggers):
                 replies = topic.get("replies") or ()
                 if replies:
                     return random.choice(replies)
+
+        return None
+
+    def _line_for(self, person: dict, text: str) -> str:
+        topic_line = self._topic_line(person, text)
+        if topic_line:
+            return topic_line
+
+        normalized = _norm(text)
 
         # Осторожные реакции на темы, где шутка может прозвучать жестоко.
         if person["id"] == "holyshev":
