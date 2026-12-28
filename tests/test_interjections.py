@@ -73,6 +73,15 @@ def test_useful_animal_and_nature_details_are_recognized():
         assert has_interjection_opportunity(text), text
 
 
+def test_fun_facts_are_suppressed_during_distressing_messages():
+    for text in (
+        "Мой кролик умер вчера.",
+        "Кошка сильно заболела.",
+        "Собаку покусали во дворе.",
+    ):
+        assert InterjectionEngine.match(text) is None, text
+
+
 def test_disagreement_can_receive_a_calm_bridge_reply():
     assert has_interjection_opportunity("Да нет, ты не прав.")
     reply = interjection_reply(
@@ -87,7 +96,11 @@ def test_disagreement_can_receive_a_calm_bridge_reply():
 def test_interjection_requires_multiple_people_in_an_active_chat():
     text = "Пауки — это насекомые."
     one_person = group_history(text, names=("Алексей", "Алексей", "Алексей"))
-    two_messages_only = group_history(text, names=("Алексей", "Евгений"))[-2:]
+    now = time.time()
+    two_messages_only = [
+        {"name": "Алексей", "text": "Я люблю животных.", "is_bot": False, "timestamp": now - 3},
+        {"name": "Евгений", "text": text, "is_bot": False, "timestamp": now},
+    ]
 
     assert interjection_reply(text, history=one_person, peer_id="one-speaker") is None
     assert interjection_reply(text, history=two_messages_only, peer_id="short-chat") is None
@@ -123,7 +136,7 @@ def test_dialogue_engine_uses_interjection_only_when_decision_allows_it():
     reply = engine.respond(
         text,
         user_id="group-interjection-dialogue",
-        username="Алексей",
+        username="Гость",
         peer_id="interjection-dialogue-room",
         chat_history=history,
         interjection_mode=True,
