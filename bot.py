@@ -329,6 +329,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
 
     # Видим всю беседу, а не только свою пару «пользователь—бот».
     record_chat(peer_id, username, text)
+    chat_history = recent_chat(peer_id, limit=12)
 
     decision = reaction_engine.evaluate(
         text=text,
@@ -336,6 +337,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         peer_id=peer_id,
         is_own_message=False,
         is_direct_message=private or addressed_extra,
+        chat_history=chat_history,
     )
 
     facts = learn_from_user_message(text, user_id, username)
@@ -391,6 +393,8 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         style=style,
         new_facts=facts,
         reply_to=reply_to,
+        chat_history=chat_history,
+        interjection_mode=(decision.reason == "group_interjection"),
     )
 
     if not response or not str(response).strip():
