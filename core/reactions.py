@@ -362,7 +362,9 @@ class ReactionEngine:
         # В тихие часы вмешиваемся реже.
         # В толпе базовая вероятность маленькая: участник, а не ведущий.
         quiet_multiplier = 0.35 if self.is_quiet_hours() else 1.0
-        chance = (0.045 if crowded else 0.11) * quiet_multiplier
+        # В обычном темпе Флаттершай заметнее участвует в разговоре,
+        # но в быстром потоке сообщений всё ещё не перебивает людей.
+        chance = (0.045 if crowded else 0.15) * quiet_multiplier
 
         # Характер влияет на желание общаться
         sociability = self.personality.get(
@@ -383,13 +385,13 @@ class ReactionEngine:
             "animal": 2.2,
             "sadness": 2.4,
             "help": 2.0,
-            "question": 0.35,
-            "joke": 0.4,
-            "invitation": 0.7,
-            "greeting": 0.25,
-            "unknown": 0.45,
-            "agreement": 0.3,
-            "positive_statement": 0.4,
+            "question": 0.65,
+            "joke": 0.65,
+            "invitation": 0.9,
+            "greeting": 0.55,
+            "unknown": 0.7,
+            "agreement": 0.55,
+            "positive_statement": 0.65,
         }
 
         chance *= interesting_intents.get(intent, 0.55)
@@ -403,7 +405,7 @@ class ReactionEngine:
 
         # Чужой вопрос в общей беседе почти никогда не к ней.
         if self.is_question(text):
-            chance *= 0.45
+            chance *= 0.6
 
         # Уверенность классификатора
         if confidence < 0.25:
