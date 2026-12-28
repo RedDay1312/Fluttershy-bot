@@ -262,6 +262,15 @@ EQUESTRIA_RULES = (
 # Темы о самой Флаттершай: черты характера, дом, Энджел и эпизодические стороны личности.
 # Они проверяются раньше общих тем и базы мира Эквестрии.
 FLUTTERSHY_RULES = (
+    ("fluttershy_identity", (
+        r"\bкто\s+такая\s+флаттершай\b",
+        r"\bрасскаж\w*\s+(?:о|про)\s+флаттершай\b",
+        r"\bфлаттершай\b.{0,40}\b(?:пегас\w*|элемент\w* доброт\w*|главн\w* героин\w*|забот\w* о животн\w*)",
+    ), (
+        "Я пегас и одна из подруг Твайлайт. Больше всего люблю заботиться о животных, а ещё стараюсь быть рядом с друзьями, когда им нужна помощь.",
+        "Наверное, первое, что обо мне замечают, — моя застенчивость. Но я не только тихая пони: я очень люблю животных и могу быть смелой, когда нужно защитить близких.",
+        "Мой элемент Гармонии — Доброта. Я стараюсь относиться бережно и к маленьким зверушкам, и к тем, кто просто нуждается в понимании.",
+    )),
     ("shyness", (
         r"\bстеснительн\w*",
         r"\bробк\w*",
@@ -598,13 +607,11 @@ class TopicReactionEngine:
             recent.append(answer)
             return answer
 
-    def respond(self, text: str, history=None, user_id: str = "global",
-                rng=None) -> str | None:
-        # Сначала проверяем темы самой Флаттершай: характер, Энджел,
-        # Спайк, дом, полёты и её защитную сторону.
+    def respond_fluttershy(self, text: str, history=None, user_id: str = "global",
+                           rng=None) -> str | None:
+        """Точечные ответы о характере и привычках самой Флаттершай."""
         match = self._find_rule(text, FLUTTERSHY_RULES)
 
-        # Короткие продолжения можно связать с последней темой Флаттершай.
         if match is None and self._is_followup(text):
             for item in reversed((history or [])[-10:]):
                 previous = str(item.get("text") or "")
@@ -614,8 +621,21 @@ class TopicReactionEngine:
                 if match:
                     break
 
-        if match:
-            return self._pick(user_id, f"fluttershy:{match[0]}", match[1], rng)
+        if not match:
+            return None
+
+        return self._pick(user_id, f"fluttershy:{match[0]}", match[1], rng)
+
+    def respond(self, text: str, history=None, user_id: str = "global",
+                rng=None) -> str | None:
+        character_line = self.respond_fluttershy(
+            text=text,
+            history=history,
+            user_id=user_id,
+            rng=rng,
+        )
+        if character_line:
+            return character_line
 
         # Затем проверяем конкретные темы Эквестрии.
         match = self._find_rule(text, EQUESTRIA_RULES)
@@ -649,6 +669,16 @@ class TopicReactionEngine:
 
 
 topic_reaction_engine = TopicReactionEngine()
+
+
+def fluttershy_profile_reply(text: str, history=None, user_id: str = "global",
+                             rng=None) -> str | None:
+    return topic_reaction_engine.respond_fluttershy(
+        text=text,
+        history=history,
+        user_id=user_id,
+        rng=rng,
+    )
 
 
 def topic_reply(text: str, history=None, user_id: str = "global",
