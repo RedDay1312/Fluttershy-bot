@@ -5,6 +5,8 @@
 # о чём идёт разговор, когда в беседе несколько людей.
 # ============================================================
 
+import time
+
 from collections import defaultdict, deque
 from threading import Lock
 
@@ -27,6 +29,7 @@ def record(peer_id, name: str, text: str, is_bot: bool = False) -> None:
             "name": (name or "").strip() or "собеседник",
             "text": text,
             "is_bot": bool(is_bot),
+            "timestamp": time.time(),
         })
 
 
