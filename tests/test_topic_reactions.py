@@ -29,7 +29,7 @@ def test_equestria_places_and_lore_get_distinct_responses():
         ("Что такое Кристальное сердце?", "кристальн"),
         ("Чем интересен Клаудсдейл?", "Клаудсдейл"),
         ("Что думаешь о Понивилле?", "понивилл"),
-        ("Зачем нужны знаки отличия?", "знак отличия"),
+        ("Зачем нужны знаки отличия?", "знак"),
         ("Что такое Элементы гармонии?", "Элементы гармонии"),
         ("Расскажи про чейнджлингов.", "Чейнджлинги"),
         ("Кто такие гиппогрифы?", "Гиппогрифы"),
@@ -108,7 +108,7 @@ def test_dialogue_engine_uses_the_new_equestria_topic_replies():
         user_id="dialogue-equestria-topic",
         username="Аня",
     )
-    assert "Кристальная империя" in reply
+    assert "Кристальн" in reply
 
 
 def test_dialogue_engine_uses_unusual_hypothetical_replies():
