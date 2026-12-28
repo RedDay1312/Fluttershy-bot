@@ -24,7 +24,7 @@ from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.liveliness import liveliness_reply
-from core.topic_reactions import topic_reply
+from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
 from core.interjections import interjection_reply
 
@@ -688,8 +688,16 @@ class DialogueEngine:
         if not interjection_line and not asks_name and not use_follow and not event_line:
             adult_line = adult_topic_reply(text=text, user_id=user_id)
 
-        topic_line = None
+        character_line = None
         if not interjection_line and not asks_name and not use_follow and not event_line:
+            character_line = fluttershy_profile_reply(
+                text=text,
+                history=context_history,
+                user_id=user_id,
+            )
+
+        topic_line = None
+        if not character_line and not interjection_line and not asks_name and not use_follow and not event_line:
             topic_line = topic_reply(
                 text=text,
                 history=context_history,
@@ -697,7 +705,7 @@ class DialogueEngine:
             )
 
         game_line = None
-        if not interjection_line and not asks_name and not event_line:
+        if not character_line and not interjection_line and not asks_name and not event_line:
             game_line = quiet_games.offer(
                 text=text,
                 user_id=user_id,
@@ -710,16 +718,16 @@ class DialogueEngine:
         lore_line = None
         live_line = None
 
-        if not game_line and not event_line and not interjection_line:
+        if not game_line and not event_line and not interjection_line and not character_line:
             lore_line = lore_reply(cleaned, history=context_history, conversation=ctx)
 
             if not lore_line:
                 live_line = liveliness_reply(cleaned, key=str(peer_id or user_id))
 
-        if game_line and not interjection_line:
+        if game_line and not interjection_line and not character_line:
             response = game_line
 
-        elif lore_line and not interjection_line:
+        elif lore_line and not interjection_line and not character_line:
             response = lore_line
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
@@ -737,6 +745,9 @@ class DialogueEngine:
 
         elif interjection_line:
             response = interjection_line
+
+        elif character_line:
+            response = character_line
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
