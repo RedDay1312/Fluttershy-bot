@@ -496,40 +496,36 @@ def run_vk():
     bot = Bot(token=token)
     username_cache = {}
 
-    # Не путать сообщения нашего сообщества с сообщениями любых других
-    # VK-ботов: у всех сообществ from_id отрицательный.
+    # VKBottle определяет group_id при запуске Long Poll.
+    # Читаем его в момент первого reply, а не только при создании Bot:
+    # до запуска polling значение может быть None.
     raw_group_id = getattr(bot, "group_id", None)
     try:
         bot_group_id = abs(int(raw_group_id)) if raw_group_id is not None else None
     except (TypeError, ValueError, OverflowError):
         bot_group_id = None
-    bot_group_id_lookup_attempted = bot_group_id is not None
+    group_id_warning_logged = False
 
     async def get_bot_group_id():
-        nonlocal bot_group_id, bot_group_id_lookup_attempted
+        nonlocal bot_group_id, group_id_warning_logged
 
-        if bot_group_id is not None or bot_group_id_lookup_attempted:
+        if bot_group_id is not None:
             return bot_group_id
 
-        bot_group_id_lookup_attempted = True
-
+        # В handler Long Poll уже должен быть инициализирован; повторно
+        # считываем свой ID на случай, если он появился после создания Bot.
+        raw_group_id = getattr(bot, "group_id", None)
         try:
-            groups = await bot.api.groups.get_by_id()
-            group_items = groups if isinstance(groups, (list, tuple)) else [groups]
+            bot_group_id = abs(int(raw_group_id)) if raw_group_id is not None else None
+        except (TypeError, ValueError, OverflowError):
+            bot_group_id = None
 
-            if group_items:
-                group = group_items[0]
-                value = group.get("id") if isinstance(group, dict) else getattr(group, "id", None)
-                if value is not None:
-                    bot_group_id = abs(int(value))
-        except Exception as error:
-            log(f"Не удалось определить ID сообщества бота: {error}")
-
-        if bot_group_id is None:
+        if bot_group_id is None and not group_id_warning_logged:
             log(
-                "ID сообщества бота не определён. Ответы на сообщения "
-                "других сообществ не будут считаться обращением к Флаттершай."
+                "VKBottle не предоставил ID сообщества. Ответы на сообщения "
+                "других сообществ не будут считаться ответами на Флаттершай."
             )
+            group_id_warning_logged = True
 
         return bot_group_id
 
