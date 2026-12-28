@@ -686,7 +686,7 @@ class DialogueEngine:
         live_line = None
 
         if not game_line and not event_line:
-            lore_line = lore_reply(cleaned)
+            lore_line = lore_reply(cleaned, history=context_history, conversation=ctx)
 
             if not lore_line:
                 live_line = liveliness_reply(cleaned, key=str(peer_id or user_id))
