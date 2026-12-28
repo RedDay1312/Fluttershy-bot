@@ -193,6 +193,16 @@ MYTH_REJECTION_RE = re.compile(
     r"\b(?:это\s+)?(?:миф|неправда|неверно)\b|\bна\s+самом\s+деле\s+не\b"
 )
 
+NEGATED_FACT_PATTERNS = {
+    "spiders_are_insects": (r"\bпауки?\b.{0,45}\bне\b.{0,20}\bнасеком\w*",),
+    "bats_are_blind": (r"\bлетуч\w+\s+мыш\w*.{0,35}\bне\s+слеп\w*",),
+    "ostrich_head": (r"\bстраус\w*.{0,35}\bне\s+(?:прячет|прячут|зарыва\w*)",),
+    "great_wall_space": (r"\bстен\w*.{0,45}\bне\s+(?:видн\w*|видно|различ\w*)",),
+    "ten_percent_brain": (r"\bне\s+использу\w*.{0,35}\b10\s*процент\w*",),
+    "bulls_red": (r"\bбык\w*.{0,35}\bне\s+реагир\w*.{0,20}\bкрасн\w*",),
+    "whales_are_fish": (r"\b(?:кит\w*|дельфин\w*)\b.{0,30}\bне\s+рыб\w*",),
+}
+
 
 class InterjectionEngine:
     """Выбирает уместную реплику для общей беседы и избегает повторов."""
@@ -211,9 +221,12 @@ class InterjectionEngine:
             return None
 
         for key, patterns, replies in CORRECTION_RULES:
-            if key == "spiders_are_insects" and re.search(r"\bпауки?\b.{0,35}\bне\s+насеком\w*", normalized):
-                continue
             if re.search(MYTH_REJECTION_RE, normalized):
+                continue
+            if any(
+                re.search(negative, normalized)
+                for negative in NEGATED_FACT_PATTERNS.get(key, ())
+            ):
                 continue
             if any(re.search(pattern, normalized) for pattern in patterns):
                 return key, replies
