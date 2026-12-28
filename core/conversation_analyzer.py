@@ -290,14 +290,19 @@ def reply_echo(ctx):
     ])
 
 
-def reply_why(previous_text, word):
+def reply_why(previous_text, word, from_bot=True):
     snippet = clip(previous_text)
     if snippet:
+        if from_bot:
+            return pick([
+                f"Я имела в виду вот эту часть: «{snippet}». Давай разберём её подробнее{', особенно то, что касается ' + _about(word, '') if word else ''}.",
+                f"Хм... Я опиралась на свою прошлую реплику: «{snippet}». Что именно в ней хочется уточнить?",
+            ])
         return pick([
-            f"Я так сказала из-за прошлого хода{', где всплыло ' + _about(word, '') if word else ''}. Вот кусочек: «{snippet}». Если я не туда свернула — поправь меня.",
-            f"Хм... Это выросло из прошлой реплики, а не из воздуха. Я имела в виду вот это: «{snippet}». Как ты сам это видишь?",
+            f"Ты отвечаешь на фразу «{snippet}». Я не хочу додумывать за другого собеседника, но мы можем разобрать саму мысль. Какая часть тебя смутила?",
+            f"Речь о реплике «{snippet}», верно? Лучше не приписывать её автору чужие мотивы. Что именно ты хочешь обсудить?",
         ])
-    return "Хороший вопрос. Уточни, о какой именно фразе ты спрашиваешь — я не хочу отвечать невпопад."
+    return "Хороший вопрос. Уточни, к какой именно реплике он относится, чтобы я не гадала."
 
 
 def reply_yes_no(is_no, word, previous_text):
@@ -421,6 +426,10 @@ def situational_reply(text, history, conversation=None, emotion="neutral"):
     if not previous_raw and conversation:
         previous_raw = str(conversation.get("last_bot_message") or "").strip()
     previous_user_text = str((ctx["previous_user"] or {}).get("text", "")).strip()
+    quoted_message = next(
+        (item for item in reversed(history) if item.get("quoted")),
+        None,
+    )
     word = thread_word(history, conversation, text)
     focus = ctx["focus"]
     asked = previous_raw.endswith(("?", "？")) or bool(
@@ -442,7 +451,13 @@ def situational_reply(text, history, conversation=None, emotion="neutral"):
         "почему", "зачем", "с чего", "с чего ты взяла", "с чего ты взял",
         "почему так", "и почему", "а почему",
     }:
-        return reply_why(previous_raw, word)
+        if quoted_message:
+            return reply_why(
+                quoted_message.get("text", ""),
+                word,
+                from_bot=quoted_message.get("role") == "assistant",
+            )
+        return reply_why(previous_raw or previous_user_text, word, from_bot=bool(previous_raw))
 
     if any(phrase in normalized for phrase in (
         "не про это", "я не про это", "не то", "ты не поняла", "ты не понял",
