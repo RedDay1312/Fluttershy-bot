@@ -25,7 +25,7 @@ from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
-from core.world_knowledge import status_reply, world_reply
+from core.world_knowledge import everyday, status_reply, world_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
@@ -732,10 +732,15 @@ class DialogueEngine:
         # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
         status_line = None
         world_line = None
+        everyday_line = None
+        # Ответы с готовым текстом: без стиля и без приписок про события.
+        ready_line = False
         if not game_line and not event_line and not interjection_line and not character_line:
             status_line = status_reply(cleaned)
             if not status_line:
                 world_line = world_reply(cleaned)
+            if not status_line and not world_line:
+                everyday_line = everyday(cleaned)
 
         # Тематические ответы выбираются локальными обработчиками.
         lore_line = None
@@ -758,11 +763,15 @@ class DialogueEngine:
 
         elif status_line:
             response = status_line
-            from_llm = True
+            ready_line = True
 
         elif world_line:
             response = world_line
-            from_llm = True
+            ready_line = True
+
+        elif everyday_line:
+            response = everyday_line
+            ready_line = True
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
@@ -908,12 +917,13 @@ class DialogueEngine:
             ):
                 response = f"{response} {person['line']}".strip()
 
-        if not event_line:
+        if not event_line and not ready_line:
             aside = event_aside(text)
             if aside and aside not in response:
                 response = f"{response.rstrip()} {aside}".strip()
 
-        response = self.apply_style(response, style)
+        if not ready_line:
+            response = self.apply_style(response, style)
 
         return self._finish(state, text, response, intent, emotion)
 

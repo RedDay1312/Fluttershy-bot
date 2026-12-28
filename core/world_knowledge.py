@@ -10,6 +10,8 @@ import random
 import re
 from datetime import datetime
 
+from core.everyday import EXTRA_CHARACTERS, extra_character_reply, everyday_reply
+
 _STATUS_Q = re.compile(
     r"как (у тебя )?дела|как поживаешь|как ты( сегодня)?\s*[?.!]?$|как ты\?"
     r"|что (ты )?делаешь|чем (ты )?занима|что у тебя (сейчас|там)"
@@ -138,6 +140,10 @@ def world_reply(text: str, rng=None) -> str | None:
     low = _norm(text)
     rng = rng or random
 
+    extra = extra_character_reply(text, _IDENTITY_Q, rng=rng)
+    if extra:
+        return extra
+
     for key, item in _WORLD.items():
         if not any(alias in low for alias in item["aliases"]):
             continue
@@ -153,3 +159,9 @@ def world_reply(text: str, rng=None) -> str | None:
         return fact
 
     return None
+
+
+def everyday(text: str, now: datetime | None = None, rng=None) -> str | None:
+    """Время, дата, вопросы о любви."""
+
+    return everyday_reply(text, now=now, rng=rng)
