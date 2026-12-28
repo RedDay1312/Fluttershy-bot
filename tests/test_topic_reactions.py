@@ -1,3 +1,5 @@
+from core.dialogue import DialogueEngine
+
 from core.topic_reactions import (
     EQUESTRIA_RULES,
     GENERAL_RULES,
@@ -94,6 +96,27 @@ def test_topic_replies_avoid_recent_exact_repeats():
         for _ in range(4)
     ]
     assert len(set(replies)) == len(replies)
+
+
+def test_dialogue_engine_uses_the_new_equestria_topic_replies():
+    engine = DialogueEngine()
+    reply = engine.respond(
+        "Расскажи про Кристальную империю.",
+        user_id="dialogue-equestria-topic",
+        username="Аня",
+    )
+    assert "Кристальная империя" in reply
+
+
+def test_dialogue_engine_uses_unusual_hypothetical_replies():
+    engine = DialogueEngine()
+    reply = engine.respond(
+        "А что если у каждого человека была бы вторая тень?",
+        user_id="dialogue-weird-topic",
+        username="Аня",
+    )
+    assert reply
+    assert any(piece in reply.lower() for piece in ("стран", "необыч", "представ", "мысл"))
 
 
 def test_new_reaction_library_has_many_independent_topics():
