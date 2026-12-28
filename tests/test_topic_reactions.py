@@ -128,3 +128,24 @@ def test_dialogue_engine_uses_unusual_hypothetical_replies():
 def test_new_reaction_library_has_many_independent_topics():
     assert len(GENERAL_RULES) >= 10
     assert len(WEIRD_RULES) >= 10
+
+def test_ambiguous_everyday_words_do_not_trigger_unrelated_topics():
+    samples = (
+        "Я видел это вчера",
+        "Как-то странно получилось",
+        "В холодильнике пусто",
+        "Я поставил",
+    )
+    for index, text in enumerate(samples):
+        assert topic_reply(text, user_id=f"ambiguous-{index}") is None
+
+
+def test_specific_words_still_trigger_their_intended_topics():
+    samples = (
+        "Смотрю новое видео",
+        "Хочу посетить другую страну",
+        "На улице холодно",
+        "Опубликовал пост",
+    )
+    for index, text in enumerate(samples):
+        assert topic_reply(text, user_id=f"specific-{index}") is not None
