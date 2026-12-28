@@ -23,6 +23,7 @@ from core.people import people_engine
 from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.lore import lore_reply
+from core.reply_guard import guard_reply, simple_math_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
@@ -717,6 +718,11 @@ class DialogueEngine:
                 emotion=emotion,
             )
 
+        # Точный ответ на простой пример (2+2) важнее любых шаблонов.
+        math_line = None
+        if not game_line and not event_line and not interjection_line and not character_line:
+            math_line = simple_math_reply(cleaned)
+
         # Тематические ответы выбираются локальными обработчиками.
         lore_line = None
         live_line = None
@@ -732,6 +738,9 @@ class DialogueEngine:
 
         elif lore_line and not interjection_line and not character_line:
             response = lore_line
+
+        elif math_line:
+            response = math_line
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
@@ -887,6 +896,9 @@ class DialogueEngine:
         return self._finish(state, text, response, intent, emotion)
 
     def _finish(self, state, text, response, intent, emotion) -> str:
+
+        # Последний контрольный пункт: отговорки и нелепые подстановки не уходят в чат.
+        response = guard_reply(response, intent)
 
         state.last_response = response
         state.last_intent = intent

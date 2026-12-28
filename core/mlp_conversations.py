@@ -393,7 +393,9 @@ class MLPConversationEngine:
                 topic = self._topic(text)
 
                 # Заготовки о себе — только если её о чём-то спрашивают.
-                if character == "fluttershy" and not topic and not _is_question(text):
+                if character == "fluttershy" and not _is_question(text) and (
+                    not topic or _is_request(text)
+                ):
                     return None
                 options = profile.get(topic) or profile["general"]
                 return self._pick(key, options)
@@ -461,6 +463,16 @@ mlp_conversation_engine = MLPConversationEngine()
 
 _QUESTION_WORDS = {"кто", "как", "что", "почему", "зачем", "расскажи", "расскажите",
                    "какая", "какой", "какие", "где", "когда", "сколько"}
+
+
+_REQUEST_WORDS = re.compile(
+    r"\b(помоги|помогите|подскажи|посоветуй|выбрать|выбери|сделай|напиши|найди|можешь)\w*"
+)
+
+
+def _is_request(text: str) -> bool:
+    """Просьба к боту, а не разговор о её мире."""
+    return bool(_REQUEST_WORDS.search((text or "").lower()))
 
 
 def _is_question(text: str) -> bool:

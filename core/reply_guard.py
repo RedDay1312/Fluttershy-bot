@@ -1,0 +1,89 @@
+# ============================================================
+# FLUTTERSHY — ФИЛЬТР ОТВЕТОВ И ПРОСТЫЕ ТОЧНЫЕ ФАКТЫ
+# 1) simple_math_reply: «сколько будет 2+2» отвечаем точно, а не отговоркой.
+# 2) guard_reply: последний контрольный пункт перед отправкой. Ловит
+#    шаблоны-отговорки и вставки случайного слова из вопроса
+#    («Про франции отвечу прямо…», «Голубое… Расскажи, что именно…»).
+# ============================================================
+
+import random
+import re
+from fractions import Fraction
+
+_MATH = re.compile(
+    r"(?<![\w.])(-?\d+(?:[.,]\d+)?)\s*([+\-*/x×:])\s*(-?\d+(?:[.,]\d+)?)(?![\w.])",
+    re.IGNORECASE,
+)
+_MATH_ASK = re.compile(r"сколько\s+(будет|получится|равно|составит)|посчита|чему\s+равно|=\s*\?")
+
+_BAD = re.compile(
+    r"отвечу прямо|не стану отделываться|что именно ты хочешь о этом узнать"
+    r"|держу в голове|нет готового ответа|понимаешь\.{3}|если вопрос про"
+    r"|«\s*(такое|этом|это|этого|этим|этой|том|такой|этих)\s*»"
+    r"|\b(про|насчёт|насчет)\s+(такое|этом|этих|этого|этим)\b"
+    r"|голубое\.{3}|не буду выдумывать|я обычно тихо сижу"
+    r"|непросто с «|тебе непросто с «",
+    re.IGNORECASE,
+)
+
+_SAFE = [
+    "Хм, я, честно говоря, не уверена. Может, подскажешь чуть подробнее?",
+    "Ой, про это я, кажется, не знаю. Но мне интересно, что ты об этом думаешь.",
+    "Я не хочу говорить наугад. Если расскажешь подробнее, попробую помочь.",
+]
+
+
+def _to_number(raw: str) -> Fraction:
+    return Fraction(raw.replace(",", "."))
+
+
+def simple_math_reply(text: str) -> str | None:
+    """Точный ответ на простой пример: «сколько будет 2+2?»."""
+
+    low = (text or "").lower()
+    match = _MATH.search(low)
+    if not match:
+        return None
+
+    a, op, b = match.groups()
+    try:
+        x, y = _to_number(a), _to_number(b)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+    if op == "+":
+        result = x + y
+    elif op == "-":
+        result = x - y
+    elif op in ("*", "x", "×"):
+        result = x * y
+    else:  # деление
+        if y == 0:
+            return "На ноль делить нельзя, это я точно знаю. Проверь, пожалуйста, пример."
+        result = x / y
+
+    if result.denominator == 1:
+        shown = str(result.numerator)
+    else:
+        shown = f"{float(result):.4g}".replace(".", ",")
+
+    if not _MATH_ASK.search(low) and "=" not in low and "?" not in low:
+        # Пример без вопроса («2+2») не разбираем: это может быть не вопрос.
+        return None
+
+    return random.choice([
+        f"Будет {shown}.",
+        f"Ой, это же просто! Получится {shown}.",
+    ])
+
+
+def guard_reply(reply: str, intent: str = "unknown") -> str:
+    """Заменяет отговорки и нелепые подстановки на нейтральную реплику."""
+
+    if not reply:
+        return reply
+
+    if _BAD.search(reply):
+        return random.choice(_SAFE)
+
+    return reply

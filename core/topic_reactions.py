@@ -571,6 +571,27 @@ FOLLOWUP_MARKERS = (
 )
 
 
+_ABOUT_HER = re.compile(
+    r"\b(ты|тебя|тебе|тобой|тво[яеёий]|себе|себя|расскажи|кто|почему ты|как ты|что ты)\b"
+)
+
+
+_REQUEST = re.compile(
+    r"\b(помоги|помогите|подскажи|посоветуй|выбрать|выбери|сделай|напиши|найди|можешь)\w*"
+)
+
+
+def _is_request(text: str) -> bool:
+    """Просьба к боту, а не разговор о её мире."""
+    return bool(_REQUEST.search((text or "").lower()))
+
+
+def _asks_about_her(text: str) -> bool:
+    """Вопрос или обращение именно к ней, а не просто упоминание имени."""
+    low = (text or "").lower()
+    return "?" in low or bool(_ABOUT_HER.search(low))
+
+
 class TopicReactionEngine:
     """Выбирает уместную тематическую реплику и избегает близких повторов."""
 
@@ -611,6 +632,11 @@ class TopicReactionEngine:
                            rng=None) -> str | None:
         """Точечные ответы о характере и привычках самой Флаттершай."""
         match = self._find_rule(text, FLUTTERSHY_RULES)
+
+        # Просто упоминание её имени («Флатти, помоги выбрать подарок») — не повод
+        # рассказывать о себе. Отвечаем, только если спрашивают о ней.
+        if match is not None and _is_request(text) and not _asks_about_her(text):
+            match = None
 
         if match is None and self._is_followup(text):
             for item in reversed((history or [])[-10:]):
