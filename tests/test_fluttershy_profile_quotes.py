@@ -139,7 +139,7 @@ def test_new_quote_can_be_added_to_a_contextual_reply():
             user_id="new-fluttershy-quote",
         )
     assert "Вы все правы!" in reply
-    assert "Ураган Флаттершай" in reply
+    assert not any(item["episode"] in reply for item in EPISODE_QUOTES)
 
 
 def test_new_quotes_are_selected_without_immediate_repetition():
