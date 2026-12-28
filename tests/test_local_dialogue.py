@@ -170,3 +170,8 @@ def test_conference_word_does_not_trigger_spoilerna():
 
 def test_lore_does_not_match_unrelated_text():
     assert lore_reply("Сколько будет 2+2?") is None
+
+
+def test_spoilerna_clinic_question_has_a_specific_answer():
+    answer = lore_reply("Спойлерная — это настоящая лечебница?")
+    assert answer in ANSWERS["spoiler"]["healing"]
