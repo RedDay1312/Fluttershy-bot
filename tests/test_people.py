@@ -54,5 +54,38 @@ class PeopleTests(unittest.TestCase):
         self.assertNotIn("секс", shy["line"].lower())
 
 
+    def test_new_participant_profiles_are_recognized(self):
+        cases = {
+            "Рустам Бабаханов": "rustam",
+            "Александр Прайм": "prime",
+            "Бекболат": "prime",
+            "Илья Исаченко": "ilya",
+            "Роман Тимошин": "roman",
+            "Таулан Кабурдаев": "kaburdaev",
+            "А. Турлыбеков": "turlybekov",
+        }
+        for text, expected in cases.items():
+            found = find_people(text)
+            self.assertTrue(found, text)
+            self.assertEqual(found[0]["id"], expected, text)
+
+    def test_topic_specific_replies_are_selected(self):
+        cases = [
+            ("Рустам опять рассказывает про Нацуки", "rustam", "Нацуки"),
+            ("Рустам не выспался и пьёт энергетик", "rustam", "сон"),
+            ("Бекболат снова спорит про донаты", "prime", "донат"),
+            ("Абиюков опять рассказывает про Ozon", "abiyukov", "Ozon"),
+            ("Алдияр назвал это ларпом", "turlybekov", "ларп"),
+            ("Таулан после смены читает ранобэ", "kaburdaev", "Таулан"),
+            ("Илья попал в очередную шутку", "ilya", "Илья"),
+            ("Роман опять хейтит One Piece", "roman", "One Piece"),
+            ("Кувано снова спорит в Твиттере", "kuvano", "Твиттер"),
+        ]
+        for message, expected_id, expected_word in cases:
+            result = people_engine.apply(message, username="Аня", user_id=expected_id)
+            self.assertEqual(result["mode"], "replace", message)
+            self.assertIn(expected_word.lower(), result["line"].lower(), message)
+
+
 if __name__ == "__main__":
     unittest.main()
