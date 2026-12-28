@@ -289,6 +289,47 @@ def save_action_exchange(
     )
 
 
+class _ReplyHolder:
+    """Обёртка, если ответ-цитату пришлось дочитать через API."""
+
+    def __init__(self, reply):
+        self.reply_message = reply
+
+
+async def fetch_reply_payload(message):
+    """Дочитывает цитируемое сообщение через messages.getById.
+
+    Long Poll не всегда присылает reply_message в событии. Тогда без запроса
+    бот не видит, что ему ответили. Возвращает dict/объект цитаты или None.
+    """
+
+    msg_id = getattr(message, "id", None)
+    ctx_api = getattr(message, "ctx_api", None)
+
+    if msg_id is None or ctx_api is None:
+        return None
+
+    try:
+        response = await ctx_api.messages.get_by_id(message_ids=[msg_id])
+    except Exception as error:
+        log(f"[TRACE] messages.getById не удался для {msg_id}: {error}")
+        return None
+
+    # У словаря getattr(…, "items") вернул бы метод dict.items, поэтому сначала проверяем dict.
+    if isinstance(response, dict):
+        items = response.get("items")
+    else:
+        items = getattr(response, "items", None)
+
+    if not items:
+        return None
+
+    item = items[0]
+    if isinstance(item, dict):
+        return item.get("reply_message")
+    return getattr(item, "reply_message", None)
+
+
 def replied_to_bot(message, bot_group_id=None) -> bool:
     """True only when the reply targets this bot's own VK community."""
     reply = getattr(message, "reply_message", None)
@@ -336,6 +377,13 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         is_own_message=False,
         is_direct_message=private or addressed_extra,
         chat_history=chat_history,
+    )
+
+    log(
+        f"[TRACE] решение peer={peer_id} user={username!r} "
+        f"should={decision.should_reply} reason={decision.reason} "
+        f"intent={decision.intent} emotion={decision.emotion} "
+        f"addressed_by_reply={addressed_extra}"
     )
 
     facts = learn_from_user_message(text, user_id, username)
@@ -615,8 +663,25 @@ def run_vk():
             username = await get_username(user_id)
             private = peer_id == user_id
             has_reply = bool(getattr(message, "reply_message", None))
+            reply_source = message
+
+            # В групповом чате дочитываем цитату, если событие её не содержит.
+            if not has_reply and not private:
+                fetched_reply = await fetch_reply_payload(message)
+                if fetched_reply:
+                    reply_source = _ReplyHolder(fetched_reply)
+                    has_reply = True
+                    log("[TRACE] цитата дочитана через messages.getById")
+
             bot_group_id = await get_bot_group_id(message) if has_reply else None
-            reply_context = reply_info(message, bot_group_id=bot_group_id)
+            reply_context = reply_info(reply_source, bot_group_id=bot_group_id)
+            is_reply_to_bot = replied_to_bot(reply_source, bot_group_id=bot_group_id)
+
+            log(
+                f"[TRACE] вход peer={peer_id} from={user_id} private={private} "
+                f"reply={has_reply} reply_to_bot={is_reply_to_bot} "
+                f"bot_group_id={bot_group_id} text={text[:80]!r}"
+            )
 
             # Сначала обрабатываем !команды. Затем — RP-действия:
             # *погладил* в ответ на реплику Флаттершай тоже считается действием.
@@ -655,12 +720,15 @@ def run_vk():
                 peer_id,
                 username,
                 private,
-                replied_to_bot(message, bot_group_id=bot_group_id),
+                is_reply_to_bot,
                 reply_to=reply_context,
             )
 
             if not response:
+                log(f"[TRACE] молчит: reason={getattr(decision, 'reason', '?')}")
                 return
+
+            log(f"[TRACE] отправка: reason={getattr(decision, 'reason', '?')} text={response[:140]!r}")
 
             delay = getattr(decision, "delay", 1.2) or 1.2
             delay = max(MIN_REPLY_DELAY, min(MAX_REPLY_DELAY, delay))

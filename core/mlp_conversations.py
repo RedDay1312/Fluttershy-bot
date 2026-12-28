@@ -377,7 +377,8 @@ class MLPConversationEngine:
             # Короткий вопрос-продолжение может относиться к пони из предыдущей реплики.
             if not matches and self._is_followup(text):
                 previous_character = self._last_character_in_history(history)
-                if previous_character:
+                # «а ты?» про себя — это не повод говорить о ней заготовленным монологом.
+                if previous_character and previous_character != "fluttershy":
                     matches = [previous_character]
                     explicit = True
 
@@ -390,6 +391,10 @@ class MLPConversationEngine:
                 character = matches[0]
                 profile = CHARACTERS[character]
                 topic = self._topic(text)
+
+                # Заготовки о себе — только если её о чём-то спрашивают.
+                if character == "fluttershy" and not topic and not _is_question(text):
+                    return None
                 options = profile.get(topic) or profile["general"]
                 return self._pick(key, options)
 
@@ -452,6 +457,19 @@ class MLPConversationEngine:
 
 
 mlp_conversation_engine = MLPConversationEngine()
+
+
+_QUESTION_WORDS = {"кто", "как", "что", "почему", "зачем", "расскажи", "расскажите",
+                   "какая", "какой", "какие", "где", "когда", "сколько"}
+
+
+def _is_question(text: str) -> bool:
+    import re as _re
+
+    low = (text or "").lower()
+    if "?" in low:
+        return True
+    return any(word in _QUESTION_WORDS for word in _re.findall(r"[а-яёa-z]+", low))
 
 
 def mentions_known_pony(text: str) -> bool:

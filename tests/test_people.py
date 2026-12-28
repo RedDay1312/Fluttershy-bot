@@ -7,7 +7,7 @@ from core.dialogue import generate_response
 class PeopleTests(unittest.TestCase):
 
     def test_kuvano_is_loved_by_name(self):
-        reply = generate_response("кто такой Кувано?", "1", "Аня", peer_id="1")
+        reply = generate_response("кто такой Кувано?", "kuvano-isolated", "Аня", peer_id="kuvano-isolated")
         lowered = reply.lower()
         self.assertTrue("кувано" in lowered or "александр" in lowered)
         self.assertTrue("люб" in lowered or "лучш" in lowered or "дорог" in lowered)
