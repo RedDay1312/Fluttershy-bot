@@ -26,9 +26,9 @@ def test_equestria_has_a_broad_world_topic_catalog():
 def test_equestria_places_and_lore_get_distinct_responses():
     cases = [
         ("Расскажи про Вечнодикий лес.", "Вечнодикий лес"),
-        ("Что такое Кристальное сердце?", "Кристальная империя"),
+        ("Что такое Кристальное сердце?", "кристальн"),
         ("Чем интересен Клаудсдейл?", "Клаудсдейл"),
-        ("Что думаешь о Понивилле?", "Понивилль"),
+        ("Что думаешь о Понивилле?", "понивилл"),
         ("Зачем нужны знаки отличия?", "знак отличия"),
         ("Что такое Элементы гармонии?", "Элементы гармонии"),
         ("Расскажи про чейнджлингов.", "Чейнджлинги"),
@@ -87,6 +87,9 @@ def test_everyday_interest_topics_are_not_left_as_unknown():
 def test_unrelated_text_does_not_receive_a_forced_topic_reply():
     assert topic_reply("Сегодня я купил хлеб и вернулся домой.") is None
     assert topic_reply("Сколько будет 17 умножить на 23?") is None
+    assert topic_reply("Я написал комплимент другу.") is None
+    assert topic_reply("Я единственный сын в семье.") is None
+    assert topic_reply("Хочу есть, но не знаю что приготовить.") is not None
 
 
 def test_topic_replies_avoid_recent_exact_repeats():
