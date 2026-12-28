@@ -60,6 +60,9 @@ class RoleplayActionTests(unittest.TestCase):
             "!укрытьпледом Флаттершай": "tuck",
             "!пикник Флаттершай": "picnic",
             "!подмигнуть Флаттершай": "wink",
+            "!поддержать Флаттершай": "cheer",
+            "!привет Флаттершай": "wave",
+            "!подаритьцветы Флаттершай": "flowers",
         }
         for command, action in cases.items():
             reply = handle_action_command(command, user_id=action)
