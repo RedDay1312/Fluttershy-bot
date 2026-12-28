@@ -25,6 +25,7 @@ from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply
+from core.adult_topics import adult_topic_reply
 
 
 # ============================================================
@@ -672,6 +673,10 @@ class DialogueEngine:
         if not asks_name:
             event_line = event_reply(text)
 
+        adult_line = None
+        if not asks_name and not use_follow and not event_line:
+            adult_line = adult_topic_reply(text=text, user_id=user_id)
+
         topic_line = None
         if not asks_name and not use_follow and not event_line:
             topic_line = topic_reply(
@@ -721,6 +726,9 @@ class DialogueEngine:
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
+
+        elif adult_line:
+            response = adult_line
 
         elif topic_line:
             response = topic_line
