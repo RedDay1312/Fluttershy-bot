@@ -498,24 +498,41 @@ def run_vk():
     bot = Bot(token=token)
     username_cache = {}
 
-    # VKBottle определяет group_id при запуске Long Poll.
-    # Читаем его в момент первого reply, а не только при создании Bot:
-    # до запуска polling значение может быть None.
-    raw_group_id = getattr(bot, "group_id", None)
-    try:
-        bot_group_id = abs(int(raw_group_id)) if raw_group_id is not None else None
-    except (TypeError, ValueError, OverflowError):
-        bot_group_id = None
+    # Не полагаемся на bot.group_id до инициализации Long Poll.
+    # Надёжный источник в обработчике — ctx_api текущего события:
+    # VKBottle предоставляет через него groups.get_by_id() для токена бота.
+    bot_group_id = None
     group_id_warning_logged = False
 
-    async def get_bot_group_id():
+    async def get_bot_group_id(message=None):
         nonlocal bot_group_id, group_id_warning_logged
 
         if bot_group_id is not None:
             return bot_group_id
 
-        # В handler Long Poll уже должен быть инициализирован; повторно
-        # считываем свой ID на случай, если он появился после создания Bot.
+        ctx_api = getattr(message, "ctx_api", None) if message is not None else None
+        if ctx_api is not None:
+            try:
+                response = await ctx_api.groups.get_by_id()
+                groups = getattr(response, "groups", None)
+                if groups is None and isinstance(response, dict):
+                    groups = response.get("groups")
+
+                if groups:
+                    first_group = groups[0]
+                    raw_group_id = (
+                        first_group.get("id")
+                        if isinstance(first_group, dict)
+                        else getattr(first_group, "id", None)
+                    )
+                    if raw_group_id is not None:
+                        bot_group_id = abs(int(raw_group_id))
+                        log(f"Определено сообщество Флаттершай: {bot_group_id}")
+                        return bot_group_id
+            except Exception as error:
+                log(f"Не удалось получить ID сообщества через ctx_api: {error}")
+
+        # Резервный источник — атрибут Bot после запуска Long Poll.
         raw_group_id = getattr(bot, "group_id", None)
         try:
             bot_group_id = abs(int(raw_group_id)) if raw_group_id is not None else None
@@ -524,8 +541,8 @@ def run_vk():
 
         if bot_group_id is None and not group_id_warning_logged:
             log(
-                "VKBottle не предоставил ID сообщества. Ответы на сообщения "
-                "других сообществ не будут считаться ответами на Флаттершай."
+                "Не удалось определить ID сообщества. Ответы на сообщения "
+                "Флаттершай пока не будут распознаваться."
             )
             group_id_warning_logged = True
 
@@ -597,7 +614,7 @@ def run_vk():
             username = await get_username(user_id)
             private = peer_id == user_id
             has_reply = bool(getattr(message, "reply_message", None))
-            bot_group_id = await get_bot_group_id() if has_reply else None
+            bot_group_id = await get_bot_group_id(message) if has_reply else None
             reply_context = reply_info(message, bot_group_id=bot_group_id)
 
             # Сначала обрабатываем !команды. Затем — RP-действия:
