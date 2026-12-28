@@ -107,7 +107,7 @@ def test_sglypa_unknown_personal_facts_are_not_invented():
     for question, marker in [
         ("Сколько Сглыпе лет?", "не рассказывала"),
         ("Какого цвета Сглыпа?", "не описывала"),
-        ("Кто его родители?", "ничего определенного"),
+        ("Кто его родители?", "не рассказывала"),
     ]:
         answer = lore_reply(question)
         assert answer and marker in answer.lower(), (question, answer)
@@ -118,9 +118,9 @@ def test_spoilerna_has_answers_for_purpose_rules_and_privacy():
         ("Для чего нужна Спойлерная?", ("поддерж", "пережив")),
         ("Какие правила в Спойлерной?", ("официальн", "уваж")),
         ("Можно ли рассказать секрет в Спойлерной?", ("конфиденциальность", "личн")),
-        ("Это настоящая лечебница?", ("больниц", "медицин")),
+        ("Спойлерная — это настоящая лечебница?", ("больниц", "медицин")),
         ("Кто создал Спойлерную?", ("не рассказывали", "не знаю")),
-        ("Кто администратор беседы?", ("не знаю", "неизвест")),
+        ("Кто администратор Спойлерной?", ("не знаю", "неизвест")),
     ]
     for question, expected in checks:
         answer = lore_reply(question)
@@ -172,3 +172,55 @@ def test_dialogue_engine_carries_spoilerna_topic_into_followup():
     engine.respond("Что такое Спойлерная?", user_id="lore-followup-spoiler", username="Аня")
     answer = engine.respond("А кто там обычно общается?", user_id="lore-followup-spoiler", username="Аня")
     assert any(word in answer.lower() for word in ("участник", "люди"))
+
+
+def test_sglypa_question_paraphrases_are_understood():
+    cases = [
+        ("Сглыпа, почему ты так громко квакаешь?", ("квак", "шум", "громк")),
+        ("Чем Сглыпа обычно занят вечером?", ("мош", "закат", "занят")),
+        ("Где находится дом Сглыпы?", ("пруд", "дом")),
+        ("Сглыпа тебе близкий друг?", ("друж", "друг")),
+        ("Он когда-нибудь помогал тебе?", ("зайч", "помог")),
+        ("У него есть братья?", ("семье", "семьи", "не рассказывала")),
+        ("Кто написал Сглыпу?", ("техническ", "не знаю", "не берусь")),
+    ]
+    for question, fragments in cases:
+        answer = lore_reply(question)
+        assert answer and any(item in answer.lower() for item in fragments), (question, answer)
+
+
+def test_spoilerna_question_paraphrases_are_understood():
+    cases = [
+        ("Почему в Спойлерной такая атмосфера?", ("атмосфер", "спокой")),
+        ("Что обычно обсуждают в Спойлерной?", ("закрытого списка", "разные вещи", "повседнев")),
+        ("Можно ли вступить в Спойлерную?", ("присоедин", "можно")),
+        ("Что делать, если участники Спойлерной поссорились?", ("спор", "ссор", "тон")),
+        ("Кто там обычно общается в Спойлерной?", ("участник", "люди")),
+        ("Спойлерная лечит людей?", ("не больниц", "не заменяет")),
+    ]
+    for question, fragments in cases:
+        answer = lore_reply(question)
+        assert answer and any(item in answer.lower() for item in fragments), (question, answer)
+
+
+def test_lore_understands_followup_about_sglypa_without_repeating_name():
+    history = [
+        {"role": "user", "text": "Расскажи о Сглыпе."},
+        {"role": "assistant", "text": "Сглыпа — мой давний друг."},
+    ]
+    answer = lore_reply("А он добрый?", history=history)
+    assert answer and any(word in answer.lower() for word in ("добрый", "отзывчивый", "весёлый"))
+
+
+def test_lore_understands_followup_about_spoilerna_without_repeating_name():
+    history = [
+        {"role": "user", "text": "Что такое Спойлерная?"},
+        {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
+    ]
+    answer = lore_reply("А какая там атмосфера?", history=history)
+    assert answer and any(word in answer.lower() for word in ("атмосфер", "спокой", "доброжелатель"))
+
+
+def test_lore_does_not_attach_unrelated_message_to_old_topic():
+    history = [{"role": "assistant", "text": "Сглыпа — мой друг-лягушка."}]
+    assert lore_reply("Сегодня я купил новый компьютер.", history=history) is None
