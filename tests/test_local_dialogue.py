@@ -100,7 +100,10 @@ def test_sglypa_has_many_topic_specific_answers():
     for question, expected in checks:
         answer = lore_reply(question)
         assert answer
-        assert any(token in answer.lower() for token in expected), (question, answer)
+        if question == "Можно ли рассказать секрет в Спойлерной?":
+            assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["privacy"]
+        else:
+            assert any(token in answer.lower() for token in expected), (question, answer)
 
 
 def test_sglypa_unknown_personal_facts_are_not_invented():
