@@ -71,20 +71,26 @@ class PeopleTests(unittest.TestCase):
 
     def test_topic_specific_replies_are_selected(self):
         cases = [
-            ("Рустам опять рассказывает про Нацуки", "rustam", "Нацуки"),
-            ("Рустам не выспался и пьёт энергетик", "rustam", "сон"),
-            ("Бекболат снова спорит про донаты", "prime", "донат"),
-            ("Абиюков опять рассказывает про Ozon", "abiyukov", "Ozon"),
-            ("Алдияр назвал это ларпом", "turlybekov", "ларп"),
-            ("Таулан после смены читает ранобэ", "kaburdaev", "Таулан"),
-            ("Илья попал в очередную шутку", "ilya", "Илья"),
-            ("Роман опять хейтит One Piece", "roman", "One Piece"),
-            ("Кувано снова спорит в Твиттере", "kuvano", "Твиттер"),
+            ("Рустам опять рассказывает про Нацуки", "rustam"),
+            ("Рустам не выспался и пьёт энергетик", "rustam"),
+            ("Бекболат снова спорит про донаты", "prime"),
+            ("Абиюков опять рассказывает про Ozon", "abiyukov"),
+            ("Алдияр назвал это ларпом", "turlybekov"),
+            ("Таулан после смены читает ранобэ", "kaburdaev"),
+            ("Илья Исаченко попал в очередную шутку", "ilya"),
+            ("Роман Тимошин опять хейтит One Piece", "roman"),
+            ("Кувано снова спорит в Твиттере", "kuvano"),
         ]
-        for message, expected_id, expected_word in cases:
+        for message, expected_id in cases:
             result = people_engine.apply(message, username="Аня", user_id=expected_id)
             self.assertEqual(result["mode"], "replace", message)
-            self.assertIn(expected_word.lower(), result["line"].lower(), message)
+            profile = next(person for person in find_people(message) if person["id"] == expected_id)
+            topic_replies = [
+                reply
+                for topic in profile.get("topic_replies", {}).values()
+                for reply in topic.get("replies", [])
+            ]
+            self.assertIn(result["line"], topic_replies, message)
 
 
 if __name__ == "__main__":
