@@ -95,3 +95,16 @@ def test_bot_spoke_recently_gate():
     bot.remember_bot_spoke("peer-spoke")
     assert bot.bot_spoke_recently("peer-spoke") is True
     assert bot.bot_spoke_recently("peer-never-spoke") is False
+
+
+def test_math_does_not_fire_on_version_or_date_or_time():
+    from core.reply_guard import simple_math_reply
+    assert simple_math_reply("версия 3-2?") is None
+    assert simple_math_reply("во сколько 10:30?") is None
+    assert simple_math_reply("дата 2026-12-29?") is None
+
+
+def test_math_still_answers_real_questions():
+    from core.reply_guard import simple_math_reply
+    assert simple_math_reply("сколько будет 2+2?") is not None
+    assert simple_math_reply("2+2=?") is not None

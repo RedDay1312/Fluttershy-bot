@@ -11,8 +11,9 @@ import re
 from collections import deque
 from fractions import Fraction
 
+# Только явные арифметические знаки. Дефис и двоеточие не берём: это даты и время.
 _MATH = re.compile(
-    r"(?<![\w.])(-?\d+(?:[.,]\d+)?)\s*([+\-*/x×:])\s*(-?\d+(?:[.,]\d+)?)(?![\w.])",
+    r"(?<![\w.:-])(\d+(?:[.,]\d+)?)\s*([+*/x×])\s*(\d+(?:[.,]\d+)?)(?![\w.:-])",
     re.IGNORECASE,
 )
 _MATH_ASK = re.compile(r"сколько\s+(будет|получится|равно|составит)|посчита|чему\s+равно|=\s*\?")
@@ -82,8 +83,9 @@ def simple_math_reply(text: str) -> str | None:
     else:
         shown = f"{float(result):.4g}".replace(".", ",")
 
-    if not _MATH_ASK.search(low) and "=" not in low and "?" not in low:
-        # Пример без вопроса («2+2») не разбираем: это может быть не вопрос.
+    # Отвечаем только на явный вопрос про сумму или на пример со знаком «=».
+    # Одного «?» мало: «версия 3-2?» не должна давать «Будет один».
+    if not _MATH_ASK.search(low) and "=" not in low:
         return None
 
     return random.choice([
