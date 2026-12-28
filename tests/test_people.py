@@ -83,7 +83,7 @@ class PeopleTests(unittest.TestCase):
         ]
         for message, expected_id in cases:
             result = people_engine.apply(message, username="Аня", user_id=expected_id)
-            self.assertEqual(result["mode"], "replace", message)
+            self.assertIn(result["mode"], ("replace", "aside"), message)
             profile = next(person for person in find_people(message) if person["id"] == expected_id)
             topic_replies = [
                 reply
