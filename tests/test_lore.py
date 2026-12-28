@@ -48,3 +48,7 @@ def test_liveliness_respects_cooldown():
 
 def test_liveliness_ignores_plain_text():
     assert liveliness_reply("какая погода завтра", "t-plain", random.Random(1), chance=1.0, now=1) is None
+
+
+def test_conference_does_not_trigger_spoilerna_lore():
+    assert lore.lore_reply("На конференции обсуждали чат-ботов.") is None
