@@ -25,6 +25,7 @@ from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
+from core.world_knowledge import status_reply, world_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
@@ -728,6 +729,14 @@ class DialogueEngine:
         if not game_line and not event_line and not interjection_line and not character_line:
             math_line = simple_math_reply(cleaned)
 
+        # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
+        status_line = None
+        world_line = None
+        if not game_line and not event_line and not interjection_line and not character_line:
+            status_line = status_reply(cleaned)
+            if not status_line:
+                world_line = world_reply(cleaned)
+
         # Тематические ответы выбираются локальными обработчиками.
         lore_line = None
         live_line = None
@@ -746,6 +755,14 @@ class DialogueEngine:
 
         elif math_line:
             response = math_line
+
+        elif status_line:
+            response = status_line
+            from_llm = True
+
+        elif world_line:
+            response = world_line
+            from_llm = True
 
         elif person.get("mode") == "replace" and person.get("line") and not asks_name:
             response = person["line"]
