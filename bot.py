@@ -15,16 +15,22 @@ from config import (
     MAX_REPLY_DELAY,
     DUPLICATE_PROTECTION,
     IGNORE_OWN_MESSAGES,
+    ACTIVE_MODE,
+    PROACTIVE_MIN_IDLE,
+    PROACTIVE_MAX_IDLE,
+    PROACTIVE_CHECK_INTERVAL,
+    PROACTIVE_DAILY_LIMIT,
 )
 
 from core.dialogue import generate_response
-from core.actions import handle_action_command
+from core.actions import handle_action_command, handle_roleplay_action
 from core.memory import memory
 from core.learning import learn_from_message
 from core.context import add_context_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.chat_log import record as record_chat, recent as recent_chat
+from core.proactive import ProactiveEngine
 
 
 def log(message):
@@ -36,6 +42,12 @@ def log(message):
 processed_messages = OrderedDict()
 MAX_PROCESSED_MESSAGES = 5000
 logged_skips = set()
+
+proactive_engine = ProactiveEngine(
+    min_idle_minutes=PROACTIVE_MIN_IDLE,
+    max_idle_minutes=PROACTIVE_MAX_IDLE,
+    daily_limit=PROACTIVE_DAILY_LIMIT,
+)
 
 
 def visible_text(text: str) -> str:
@@ -223,6 +235,59 @@ def add_bot_context(peer_id, user_id, text, intent="unknown", emotion="neutral")
         )
     except Exception as error:
         log(f"Ошибка сохранения контекста бота: {error}")
+
+
+def save_action_exchange(
+    user_id,
+    peer_id,
+    username,
+    user_text,
+    bot_text,
+    intent="action_command",
+):
+    """Сохраняет обычную !команду или RP-действие как полноценный ход диалога."""
+    record_chat(peer_id, username, user_text)
+    save_user_message(
+        user_id,
+        peer_id,
+        username,
+        user_text,
+        intent=intent,
+        emotion="positive",
+    )
+
+    try:
+        personality_engine.update_from_interaction(
+            user_id=user_id,
+            text=user_text,
+            intent=intent,
+            emotion="positive",
+        )
+    except Exception as error:
+        log(f"Ошибка обновления отношений после действия: {error}")
+
+    save_bot_message(
+        user_id,
+        peer_id,
+        bot_text,
+        intent=intent,
+        emotion="positive",
+    )
+    record_chat(peer_id, BOT_NAME, bot_text, is_bot=True)
+    add_user_context(
+        peer_id,
+        user_id,
+        user_text,
+        intent=intent,
+        emotion="positive",
+    )
+    add_bot_context(
+        peer_id,
+        user_id,
+        bot_text,
+        intent=intent,
+        emotion="positive",
+    )
 
 
 def replied_to_community(message) -> bool:
@@ -505,52 +570,34 @@ def run_vk():
 
             username = await get_username(user_id)
             private = peer_id == user_id
+            reply_context = reply_info(message)
 
-            # Команды-действия обрабатываем отдельно от обычного диалога,
-            # чтобы они не терялись из-за вероятностного фильтра ответов.
+            if proactive_engine.is_group_peer(peer_id):
+                proactive_engine.register_activity(peer_id)
+
+            # Сначала обрабатываем !команды. Затем — RP-действия:
+            # *погладил* в ответ на реплику Флаттершай тоже считается действием.
             action_response = handle_action_command(text, user_id=str(user_id))
+            action_intent = "action_command"
+
+            if action_response is None:
+                action_response = handle_roleplay_action(
+                    text,
+                    user_id=str(user_id),
+                    reply_to_bot=bool(reply_context and reply_context["from_bot"]),
+                )
+                action_intent = "roleplay_action"
+
             if action_response is not None:
-                save_user_message(
+                save_action_exchange(
                     user_id,
                     peer_id,
                     username,
                     text,
-                    intent="action_command",
-                    emotion="positive",
-                )
-                try:
-                    personality_engine.update_from_interaction(
-                        user_id=user_id,
-                        text=text,
-                        intent="action_command",
-                        emotion="positive",
-                    )
-                except Exception as error:
-                    log(f"Ошибка обновления отношений после команды: {error}")
-
-                save_bot_message(
-                    user_id,
-                    peer_id,
                     action_response,
-                    intent="action_command",
-                    emotion="positive",
+                    intent=action_intent,
                 )
-                add_user_context(
-                    peer_id,
-                    user_id,
-                    text,
-                    intent="action_command",
-                    emotion="positive",
-                )
-                add_bot_context(
-                    peer_id,
-                    user_id,
-                    action_response,
-                    intent="action_command",
-                    emotion="positive",
-                )
-
-                log(f"{BOT_NAME} [команда]: {action_response[:120]}")
+                log(f"{BOT_NAME} [{action_intent}]: {action_response[:120]}")
                 delay = random.uniform(MIN_REPLY_DELAY, MAX_REPLY_DELAY)
                 await asyncio.sleep(delay)
                 await message.answer(action_response)
@@ -566,7 +613,7 @@ def run_vk():
                 username,
                 private,
                 replied_to_community(message),
-                reply_to=reply_info(message),
+                reply_to=reply_context,
             )
 
             if not response:
@@ -581,8 +628,60 @@ def run_vk():
         except Exception as error:
             log(f"Критическая ошибка обработки сообщения: {error}")
 
+    async def proactive_loop():
+        """Начинает редкие разговоры в группах после длительной тишины."""
+        while True:
+            await asyncio.sleep(max(15, int(PROACTIVE_CHECK_INTERVAL)))
+
+            if not ACTIVE_MODE:
+                continue
+
+            for peer in proactive_engine.tracked_peers():
+                try:
+                    peer_id = int(peer)
+
+                    if not chat_allowed(peer_id, 0):
+                        continue
+
+                    if not proactive_engine.is_due(
+                        peer_id,
+                        quiet_hours=reaction_engine.is_quiet_hours(),
+                    ):
+                        continue
+
+                    history = recent_chat(peer_id, limit=30)
+                    if not history:
+                        proactive_engine.register_activity(peer_id)
+                        continue
+
+                    starter = proactive_engine.build_message(peer_id, history)
+                    await bot.api.messages.send(
+                        peer_id=peer_id,
+                        message=starter,
+                        random_id=random.randint(1, 2**31 - 1),
+                    )
+
+                    proactive_engine.mark_sent(peer_id)
+                    record_chat(peer_id, BOT_NAME, starter, is_bot=True)
+                    log(f"{BOT_NAME} [сама начала разговор]: {starter[:140]}")
+
+                except Exception as error:
+                    log(f"Не удалось начать разговор в беседе {peer}: {error}")
+                    # Не повторяем неудачную попытку каждую минуту.
+                    proactive_engine.register_activity(peer)
+
     peers = ", ".join(str(peer) for peer in ALLOWED_PEER_IDS) or "все"
     log(f"Слушаю ВК. Беседы: {peers}. Личные сообщения включены.")
+
+    if ACTIVE_MODE:
+        # VKBottle запускает эту корутину внутри своего event loop.
+        bot.loop_wrapper.add_task(proactive_loop())
+        log(
+            "Самостоятельные темы включены: пауза "
+            f"{PROACTIVE_MIN_IDLE}–{PROACTIVE_MAX_IDLE} мин., "
+            f"лимит {PROACTIVE_DAILY_LIMIT} сообщений в беседе за день."
+        )
+
     bot.run_forever()
 
 
