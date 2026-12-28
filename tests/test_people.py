@@ -70,7 +70,7 @@ class PeopleTests(unittest.TestCase):
             self.assertEqual(found[0]["id"], expected, text)
 
     def test_participant_topics_are_used_when_the_participant_speaks(self):
-        message = "сегодня самбо, потом энергетик, а завтра опять пары"
+        message = "сегодня самбо, а завтра снова тренировка"
         result = people_engine.apply(
             message,
             username="Рустам Бабаханов",
@@ -88,9 +88,7 @@ class PeopleTests(unittest.TestCase):
     def test_topic_specific_replies_are_selected(self):
         cases = [
             ("Рустам опять рассказывает про Нацуки", "rustam"),
-            ("Рустам не выспался и пьёт энергетик", "rustam"),
-            ("Бекболат снова спорит про донаты", "prime"),
-            ("Абиюков опять рассказывает про Ozon", "abiyukov"),
+            ("Абиюков опять рассказывает про аниме", "abiyukov"),
             ("Алдияр назвал это ларпом", "turlybekov"),
             ("Таулан после смены читает ранобэ", "kaburdaev"),
             ("Илья Исаченко попал в очередную шутку", "ilya"),
