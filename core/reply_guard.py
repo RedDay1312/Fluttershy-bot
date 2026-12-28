@@ -73,6 +73,12 @@ def simple_math_reply(text: str) -> str | None:
 
     if result.denominator == 1:
         shown = str(result.numerator)
+        try:
+            from num2words import num2words
+            if abs(result.numerator) < 1000:
+                shown = num2words(result.numerator, lang="ru")
+        except ImportError:
+            pass
     else:
         shown = f"{float(result):.4g}".replace(".", ",")
 

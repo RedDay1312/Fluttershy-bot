@@ -62,12 +62,45 @@ def _cooled_down(key: str, now: float) -> bool:
     return now - last >= COOLDOWN_SECONDS
 
 
+try:
+    import emoji as _emoji_pkg
+except ImportError:
+    _emoji_pkg = None
+
+_LAUGH_EMOJI = set("😂🤣😆😄😁😹")
+_SAD_EMOJI = set("😢😭😔😞🥺💔")
+_EMOJI_LINES = {
+    "laugh": ["Хи-хи! Это так смешно, что я тоже улыбаюсь.", "Ой, ты меня рассмешил! ♡"],
+    "sad": ["Ох... мне жаль, что тебе грустно. Я рядом.", "Не грусти так сильно. Хочешь рассказать?"],
+}
+
+
+def _emoji_mood(text: str) -> str | None:
+    if _emoji_pkg is not None:
+        found = set(_emoji_pkg.distinct_emoji_list(text or ""))
+    else:
+        found = {ch for ch in (text or "") if ord(ch) > 0x1F000}
+    if found & _LAUGH_EMOJI:
+        return "laugh"
+    if found & _SAD_EMOJI:
+        return "sad"
+    return None
+
+
 def liveliness_reply(text: str, key: str = "default", rng: random.Random | None = None,
                      chance: float = REACTION_CHANCE, now: float | None = None) -> str | None:
     """Живая реплика на эмоцию в сообщении или None, если не стоит отвечать."""
 
     rng = rng or random
     now = time.time() if now is None else now
+
+    mood = _emoji_mood(text)
+    if mood:
+        if not _cooled_down(key, now) or rng.random() > chance:
+            return None
+        line = rng.choice(_EMOJI_LINES[mood])
+        _last_reaction_at[key] = now
+        return line
 
     lowered = (text or "").lower()
 

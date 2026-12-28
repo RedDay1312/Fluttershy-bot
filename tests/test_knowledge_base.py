@@ -38,7 +38,8 @@ def test_weather_without_coordinates_is_honest(monkeypatch):
 def test_weather_with_coordinates_uses_fetch(monkeypatch):
     monkeypatch.setenv("FLUTTERSHY_LAT", "60.17")
     monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
-    live._WEATHER_CACHE.update({"at": 0.0, "value": None})
+    if live._weather_cache is not None:
+        live._weather_cache.clear()
     fake = lambda lat, lon: {"temperature_2m": -3.4, "weather_code": 71, "wind_speed_10m": 4.2}
     line = live.weather_reply("какая погода сейчас?", fetch=fake)
     assert "-3°" in line and "снег" in line
@@ -47,7 +48,8 @@ def test_weather_with_coordinates_uses_fetch(monkeypatch):
 def test_weather_fetch_failure_is_honest(monkeypatch):
     monkeypatch.setenv("FLUTTERSHY_LAT", "60.17")
     monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
-    live._WEATHER_CACHE.update({"at": 0.0, "value": None})
+    if live._weather_cache is not None:
+        live._weather_cache.clear()
     line = live.weather_reply("какая погода?", fetch=lambda lat, lon: None)
     assert "не получается" in line
 
@@ -68,3 +70,22 @@ def test_holiday_reply_without_package_is_honest(monkeypatch):
 def test_unrelated_text_gets_no_live_info():
     assert live.weather_reply("сколько будет 2+2") is None
     assert live.holiday_reply("сколько будет 2+2") is None
+
+
+def test_numbers_are_spelled_in_words():
+    from core.reply_guard import simple_math_reply
+    assert "четыре" in simple_math_reply("сколько будет 2+2?")
+
+
+def test_future_date_uses_dateparser():
+    from datetime import datetime
+    from core.everyday import future_date_reply
+    line = future_date_reply("какая дата будет через неделю?", now=datetime(2026, 12, 29, 10, 0))
+    assert "5 января 2027" in line
+
+
+def test_laugh_emoji_gets_reaction():
+    import random
+    from core.liveliness import liveliness_reply
+    line = liveliness_reply("😂😂", "emoji-laugh", random.Random(1), chance=1.0, now=1000)
+    assert line and "смешно" in line

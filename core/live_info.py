@@ -9,13 +9,20 @@
 import json
 import os
 import re
-import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime
 
-_WEATHER_CACHE = {"at": 0.0, "value": None}
-WEATHER_TTL = 15 * 60
+try:
+    from cachetools import TTLCache
+    _weather_cache = TTLCache(maxsize=4, ttl=15 * 60)
+except ImportError:  # без пакета кэш просто не используется
+    _weather_cache = None
+
+try:
+    import httpx
+except ImportError:
+    httpx = None
 
 _WEATHER_Q = re.compile(r"какая погода|погода (сегодня|сейчас|завтра)?|что с погодой|будет ли дождь|какая температура")
 _HOLIDAY_Q = re.compile(r"какой (сегодня )?праздник|какой сегодня праздник|сегодня праздник|праздник сегодня")
@@ -26,15 +33,23 @@ def _norm(text: str) -> str:
 
 
 def _fetch_weather(lat: float, lon: float) -> dict | None:
-    url = (
-        "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,wind_speed_10m"
-        "&timezone=auto"
-    )
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m,weather_code,wind_speed_10m",
+        "timezone": "auto",
+    }
     try:
-        with urllib.request.urlopen(url, timeout=6) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        if httpx is not None:
+            response = httpx.get(url, params=params, timeout=6)
+            response.raise_for_status()
+            data = response.json()
+        else:
+            query = "&".join(f"{k}={v}" for k, v in params.items())
+            with urllib.request.urlopen(f"{url}?{query}", timeout=6) as response:
+                data = json.loads(response.read().decode("utf-8"))
+    except Exception:
         return None
     return data.get("current")
 
@@ -64,12 +79,12 @@ def weather_reply(text: str, fetch=_fetch_weather) -> str | None:
     if not lat or not lon:
         return "Я не знаю, где ты, поэтому не могу посмотреть погоду. Выгляни в окно или проверь прогноз."
 
-    now = time.time()
-    if _WEATHER_CACHE["value"] is None or now - _WEATHER_CACHE["at"] > WEATHER_TTL:
+    key = (lat, lon)
+    current = _weather_cache.get(key) if _weather_cache is not None else None
+    if current is None:
         current = fetch(float(lat), float(lon))
-        _WEATHER_CACHE.update({"at": now, "value": current})
-
-    current = _WEATHER_CACHE["value"]
+        if current and _weather_cache is not None:
+            _weather_cache[key] = current
     if not current:
         return "Сейчас не получается узнать погоду. Попробуй чуть позже или посмотри в приложении."
 

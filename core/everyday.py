@@ -178,12 +178,46 @@ def _pick_no_repeat(key: str, options: list[str], rng) -> str:
     return line
 
 
+_FUTURE_DATE = re.compile(r"(какого числа|какой день|какая дата|какое число|когда)\s.*?(будет|будем|наступит)|через\s+[а-яё0-9 ]+|послезавтра|завтра")
+
+
+def future_date_reply(text: str, now: datetime | None = None) -> str | None:
+    """«Какая будет дата через неделю» — через dateparser, если он установлен."""
+
+    low = _norm(text)
+    if not _FUTURE_DATE.search(low):
+        return None
+    try:
+        import dateparser
+    except ImportError:
+        return None
+
+    moment = now or datetime.now()
+    match = re.search(r"через\s+[а-яё0-9 ]+|послезавтра|завтра", low)
+    if not match:
+        return None
+    parsed = dateparser.parse(
+        match.group(0),
+        languages=["ru"],
+        settings={"RELATIVE_BASE": moment, "PREFER_DATES_FROM": "future"},
+    )
+    if parsed is None:
+        return None
+    weekday = _WEEKDAYS[parsed.weekday()]
+    month = _MONTHS[parsed.month - 1]
+    return f"Это будет {weekday}, {parsed.day} {month} {parsed.year} года."
+
+
 def everyday_reply(text: str, now: datetime | None = None, rng=None) -> str | None:
     """Время, дата, любовь — то, что можно ответить точно или тепло."""
 
     low = _norm(text)
     rng = rng or random
     moment = now or datetime.now()
+
+    future = future_date_reply(text, now=moment)
+    if future:
+        return future
 
     if re.search(r"который час|сколько (сейчас )?времени", low):
         return f"Сейчас {moment:%H:%M}."
