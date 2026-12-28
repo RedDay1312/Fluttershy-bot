@@ -354,7 +354,9 @@ class EpisodeQuoteEngine:
             options = matches
 
         item = self._pick(key, options)
-        quote_line = f"«{item['quote']}» — «{item['episode']}»"
+        # Эпизод и источник остаются внутренними метаданными; в чат отправляем
+        # только саму реплику, без справочной подписи.
+        quote_line = f"«{item['quote']}»"
         return f"{str(response).rstrip()} {quote_line}".strip()
 
     def reset(self):

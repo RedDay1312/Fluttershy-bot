@@ -310,7 +310,7 @@ class BrainTests(unittest.TestCase):
 
         self.assertEqual(reply, "Хорошо, я тебя слушаю.")
 
-    def test_episode_quote_matches_context_and_names_episode(self):
+    def test_episode_quote_matches_context_without_episode_label(self):
         engine = EpisodeQuoteEngine()
         with patch("core.episode_quotes.random.random", return_value=0.0):
             reply = engine.apply(
@@ -320,7 +320,7 @@ class BrainTests(unittest.TestCase):
             )
 
         self.assertIn("Порой мне кажется", reply)
-        self.assertIn("Ураган Флаттершай", reply)
+        self.assertFalse(any(item["episode"] in reply for item in EPISODE_QUOTES))
 
 
     def test_episode_quote_matches_stare_master_childcare_context(self):
@@ -333,7 +333,7 @@ class BrainTests(unittest.TestCase):
             )
 
         self.assertIn("Я решила, что могу быть настолько же хорошей", reply)
-        self.assertIn("Мастер взгляда", reply)
+        self.assertFalse(any(item["episode"] in reply for item in EPISODE_QUOTES))
 
     def test_episode_quote_uses_lesson_zero_for_dismissed_feelings(self):
         engine = EpisodeQuoteEngine()
@@ -345,7 +345,7 @@ class BrainTests(unittest.TestCase):
             )
 
         self.assertIn("переживаниям друга", reply)
-        self.assertIn("Нулевой урок", reply)
+        self.assertFalse(any(item["episode"] in reply for item in EPISODE_QUOTES))
 
     def test_episode_quote_can_be_requested_directly(self):
         engine = EpisodeQuoteEngine()
@@ -357,7 +357,7 @@ class BrainTests(unittest.TestCase):
 
         self.assertIn("«", reply)
         self.assertIn("»", reply)
-        self.assertTrue(any(item["episode"] in reply for item in EPISODE_QUOTES))
+        self.assertFalse(any(item["episode"] in reply for item in EPISODE_QUOTES))
 
     def test_episode_quote_cooldown_prevents_repeated_quotes(self):
         engine = EpisodeQuoteEngine()
