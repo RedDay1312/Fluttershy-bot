@@ -601,6 +601,7 @@ class DialogueEngine:
         peer_id: str | None = None,
         style: dict | None = None,
         new_facts: list | None = None,
+        reply_to: dict | None = None,
     ) -> str:
 
         user_id = str(user_id)
@@ -698,6 +699,7 @@ class DialogueEngine:
                 username=username,
                 peer_id=peer_id,
                 emotion=emotion,
+                reply_to=reply_to,
             )
 
         if game_line:
@@ -864,7 +866,7 @@ class DialogueEngine:
 
         return response
 
-    def llm_answer(self, text, user_id, username, peer_id, emotion) -> str | None:
+    def llm_answer(self, text, user_id, username, peer_id, emotion, reply_to=None) -> str | None:
 
         if peer_id is None:
             transcript = []
@@ -882,6 +884,8 @@ class DialogueEngine:
             speaker=speaker,
             transcript=transcript,
             facts=self.facts_for_llm(str(user_id)),
+            emotion=emotion,
+            reply_to=reply_to,
         )
 
         return reply
@@ -937,6 +941,7 @@ def generate_response(
     peer_id: str | None = None,
     style: dict | None = None,
     new_facts: list | None = None,
+    reply_to: dict | None = None,
 ) -> str:
 
     return dialogue_engine.respond(
@@ -946,4 +951,5 @@ def generate_response(
         peer_id=peer_id,
         style=style,
         new_facts=new_facts,
+        reply_to=reply_to,
     )

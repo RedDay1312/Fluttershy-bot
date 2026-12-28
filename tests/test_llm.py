@@ -68,3 +68,48 @@ def test_rule_replies_never_claim_to_remember(monkeypatch):
             line = engine.choose_response(intent, "42")
             assert "запомн" not in line.lower(), line
             assert "помню" not in line.lower(), line
+
+
+def test_prompt_includes_reply_chain_and_last_bot_line():
+    transcript = [
+        {"name": "Флаттершай", "text": "Коты очень милые.", "is_bot": True},
+        {"name": "Алексей", "text": "а собаки?", "is_bot": False},
+    ]
+    prompt = llm.build_user_prompt(
+        "а ты?", "Настя", transcript, [],
+        emotion="positive",
+        reply_to={"text": "Коты очень милые.", "from_bot": True},
+    )
+    assert "ответ на твою реплику" in prompt
+    assert "Твоя последняя реплика" in prompt
+    assert "Коты очень милые." in prompt
+    assert "Настроение Настя" in prompt
+
+
+def test_prompt_reply_to_other_participant():
+    prompt = llm.build_user_prompt(
+        "ахах", "Настя", [], [],
+        reply_to={"text": "я купил кота", "from_bot": False},
+    )
+    assert "реплику другого участника" in prompt
+
+
+def test_prompt_without_extras_is_still_valid():
+    prompt = llm.build_user_prompt("привет", "Настя", [], [])
+    assert "Ответь Настя" in prompt
+    assert "(лента пуста)" in prompt
+
+
+def test_reply_info_extracts_community_reply():
+    import bot
+    class Msg:
+        reply_message = {"text": "Привет!", "from_id": -123}
+    info = bot.reply_info(Msg())
+    assert info == {"text": "Привет!", "from_bot": True}
+
+
+def test_reply_info_none_without_reply():
+    import bot
+    class Msg:
+        reply_message = None
+    assert bot.reply_info(Msg()) is None

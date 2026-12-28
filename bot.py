@@ -242,7 +242,35 @@ def replied_to_community(message) -> bool:
         return False
 
 
-def consider_message(text, user_id, peer_id, username, private=False, addressed_extra=False):
+def reply_info(message):
+    """Сообщение, на которое ответил собеседник: текст и кто его написал."""
+
+    reply = getattr(message, "reply_message", None)
+
+    if not reply:
+        return None
+
+    if isinstance(reply, dict):
+        text = reply.get("text")
+        from_id = reply.get("from_id")
+    else:
+        text = getattr(reply, "text", None)
+        from_id = getattr(reply, "from_id", None)
+
+    try:
+        from_bot = int(from_id) < 0
+    except (TypeError, ValueError):
+        from_bot = False
+
+    text = (text or "").strip()
+
+    if not text:
+        return None
+
+    return {"text": text, "from_bot": from_bot}
+
+
+def consider_message(text, user_id, peer_id, username, private=False, addressed_extra=False, reply_to=None):
     """
     Общая цепочка: реакция, память, обучение, ответ.
     Возвращает (текст ответа или None, decision).
@@ -311,6 +339,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         peer_id=str(peer_id),
         style=style,
         new_facts=facts,
+        reply_to=reply_to,
     )
 
     if not response or not str(response).strip():
@@ -537,6 +566,7 @@ def run_vk():
                 username,
                 private,
                 replied_to_community(message),
+                reply_to=reply_info(message),
             )
 
             if not response:
