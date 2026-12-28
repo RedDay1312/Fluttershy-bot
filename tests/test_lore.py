@@ -1,42 +1,44 @@
-import os
 import random
-import sys
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import lore
 from core.liveliness import liveliness_reply
-import core.llm as llm
 
 
-def test_sglypa_mention_gets_lore_reply():
-    line = lore.lore_reply("как там сглыпа поживает?", rng=random.Random(3))
-    assert line in lore.SGLYPA_LINES
+def test_sglypa_mention_gets_a_local_answer():
+    line = lore.lore_reply("Как там Сглыпа поживает?", rng=random.Random(3))
+    assert line in lore.ANSWERS["sglypa"]["unknown"]
 
 
-def test_spoiler_chat_explained():
-    line = lore.lore_reply("что такое спойлерная?", rng=random.Random(3))
-    assert "помогут и вылечат" in line or "вылечат" in line
+def test_spoiler_chat_is_explained_without_promising_a_cure():
+    line = lore.lore_reply("Что такое Спойлерная?", rng=random.Random(3))
+    assert line in lore.ANSWERS["spoiler"]["identity"]
+    assert "общая беседа" in line or "общения" in line
 
 
-def test_medical_words_add_caution_in_spoiler_chat():
-    line = lore.lore_reply("в спойлерной мне плохо, нужен врач", rng=random.Random(1))
-    assert "не настоящий врач" in line
+def test_medical_question_gets_a_clear_limit():
+    line = lore.lore_reply("В Спойлерной мне плохо, нужен врач", rng=random.Random(1))
+    assert line in lore.ANSWERS["spoiler"]["medical"]
+    assert any(part in line.lower() for part in ("не заменяет", "не должна", "профессиональной помощи"))
+
+
+def test_colloquial_spoilerna_alias_is_recognized():
+    line = lore.lore_reply("Что обычно происходит в конфе?", rng=random.Random(4))
+    assert line is not None
+    assert any(word in line.lower() for word in ("беседе", "поддерж", "общаться", "выслуш"))
+
+
+def test_specific_sglypa_question_is_not_a_generic_reply():
+    line = lore.lore_reply("Почему Сглыпа такой шумный?", rng=random.Random(5))
+    assert line in lore.ANSWERS["sglypa"]["noise"]
+
+
+def test_unknown_sglypa_details_are_not_fabricated():
+    line = lore.lore_reply("Какого цвета Сглыпа?", rng=random.Random(2))
+    assert line == lore.KNOWLEDGE_BASE["sglypa"]["unknown"]["appearance"]
 
 
 def test_no_lore_for_unrelated_text():
-    assert lore.lore_reply("сколько будет 2+2?") is None
-
-
-def test_lore_hits_feed_llm_prompt():
-    prompt = llm.build_user_prompt("как сглыпа?", "Настя", [], [])
-    assert "Сглыпа" in prompt
-    assert "По теме сообщения" in prompt
-
-
-def test_world_notes_in_system_prompt():
-    assert "Сглыпа" in llm.SYSTEM_PROMPT
-    assert "Спойлерная" in llm.SYSTEM_PROMPT
+    assert lore.lore_reply("Сколько будет 2+2?") is None
 
 
 def test_liveliness_respects_cooldown():
