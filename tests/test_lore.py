@@ -17,7 +17,6 @@ def test_spoiler_chat_is_explained_without_promising_a_cure():
 def test_medical_question_gets_a_clear_limit():
     line = lore.lore_reply("В Спойлерной мне плохо, нужен врач", rng=random.Random(1))
     assert line in lore.ANSWERS["spoiler"]["medical"]
-    assert line in lore.ANSWERS["spoiler"]["medical"]
 
 
 def test_colloquial_spoilerna_alias_is_recognized():
