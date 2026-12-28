@@ -89,7 +89,7 @@ CORRECTION_RULES = (
         "Киты и дельфины на самом деле относятся к млекопитающим. Им нужно всплывать, чтобы вдохнуть воздух.",
     )),
     ("seasons_distance", (
-        r"\b(?:времен\w+\s+год\w*|сезон\w*|зим\w*|лет\w*).{0,65}\b(?:близ\w*|далек\w*).{0,30}\bсолнц\w*",
+        r"\b(?:времен\w*\s+год\w*|сезон\w*|зим\w*|лет\w*).{0,65}\b(?:близ\w*|далек\w*).{0,30}\bсолнц\w*",
         r"\bземл\w*.{0,45}\b(?:ближе|дальше).{0,30}\bсолнц\w*.{0,35}\b(?:зим\w*|лет\w*)",
     ), (
         "М-м, времена года в основном связаны не с расстоянием до Солнца, а с наклоном земной оси. Поэтому в полушариях сезоны противоположные.",
@@ -192,6 +192,11 @@ ALL_RULES = CORRECTION_RULES + ADDITION_RULES + DEBATE_RULES
 MYTH_REJECTION_RE = re.compile(
     r"\b(?:это\s+)?(?:миф|неправда|неверно)\b|\bна\s+самом\s+деле\s+не\b"
 )
+SENSITIVE_CONTEXT_RE = re.compile(
+    r"\b(?:умер\w*|погиб\w*|сдох\w*|потерял\w*|пропал\w*|"
+    r"боле\w*|болит|больно|травм\w*|покусал\w*|напал\w*|"
+    r"издева\w*|жесток\w*|страшно|плачу|рыда\w*)\b"
+)
 
 NEGATED_FACT_PATTERNS = {
     "spiders_are_insects": (r"\bпауки?\b.{0,45}\bне\b.{0,20}\bнасеком\w*",),
@@ -231,9 +236,12 @@ class InterjectionEngine:
             if any(re.search(pattern, normalized) for pattern in patterns):
                 return key, replies
 
-        for key, patterns, replies in ADDITION_RULES:
-            if any(re.search(pattern, normalized) for pattern in patterns):
-                return key, replies
+        # Не вставляем весёлые справочные факты в сообщения о потере,
+        # боли, болезни или жестоком обращении с животными.
+        if not SENSITIVE_CONTEXT_RE.search(normalized):
+            for key, patterns, replies in ADDITION_RULES:
+                if any(re.search(pattern, normalized) for pattern in patterns):
+                    return key, replies
 
         for key, patterns, replies in DEBATE_RULES:
             if any(re.search(pattern, normalized) for pattern in patterns):
