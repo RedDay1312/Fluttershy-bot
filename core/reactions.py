@@ -404,6 +404,7 @@ class ReactionEngine:
             "boredom": 1.15,
             "hypothetical": 1.0,
             "equestria": 1.1,
+            "adult_topic": 1.0,
         }
 
         chance *= interesting_intents.get(intent, 0.55)
