@@ -45,7 +45,6 @@ class ReactionEngine:
         ]
 
         self.last_reactions = {}
-        self.user_cooldowns = {}
 
         self.last_message_time = 0
         self.message_count = 0
@@ -215,17 +214,6 @@ class ReactionEngine:
     # ЗАЩИТА ОТ ПОВТОРНЫХ ОТВЕТОВ
     # ==========================================
 
-    def is_on_cooldown(self, peer_id, user_id):
-        key = (peer_id, user_id)
-        now = time.time()
-
-        last_time = self.user_cooldowns.get(key, 0)
-
-        return now - last_time < 90
-
-    def set_cooldown(self, peer_id, user_id):
-        self.user_cooldowns[(peer_id, user_id)] = time.time()
-
     # ==========================================
     # АНАЛИЗ СООБЩЕНИЯ
     # ==========================================
@@ -297,7 +285,6 @@ class ReactionEngine:
         # Проверяем их до общего флага addressed, иначе ветка private_message
         # недостижима, поскольку is_direct_message уже включён в addressed.
         if is_direct_message:
-            self.set_cooldown(peer_id, user_id)
             return ReactionDecision(
                 True,
                 "private_message",
@@ -310,7 +297,6 @@ class ReactionEngine:
         # Прямое упоминание в групповой беседе имеет высший приоритет.
         if addressed:
             self.peer_last_reply[peer_id] = now
-            self.set_cooldown(peer_id, user_id)
             return ReactionDecision(
                 True,
                 "direct_address",
@@ -333,8 +319,7 @@ class ReactionEngine:
                 if random.random() < chance:
                     self.peer_event_reply[peer_id] = now
                     self.peer_last_reply[peer_id] = now
-                    self.set_cooldown(peer_id, user_id)
-                    return ReactionDecision(
+                            return ReactionDecision(
                         True,
                         "sharp_event",
                         intent,
@@ -342,15 +327,6 @@ class ReactionEngine:
                         priority=chance,
                         delay=random.uniform(1.2, 2.8),
                     )
-
-        # Не отвечаем слишком часто одному участнику
-        if self.is_on_cooldown(peer_id, user_id):
-            return ReactionDecision(
-                False,
-                "user_cooldown",
-                intent,
-                emotion
-            )
 
         # После своей реплики она молчит, пока её снова не позовут.
         since_reply = now - self.peer_last_reply.get(peer_id, 0)
@@ -378,8 +354,7 @@ class ReactionEngine:
                 if random.random() < interjection_chance:
                     self.peer_interjection_time[peer_id] = now
                     self.peer_last_reply[peer_id] = now
-                    self.set_cooldown(peer_id, user_id)
-                    return ReactionDecision(
+                            return ReactionDecision(
                         True,
                         "group_interjection",
                         intent,
@@ -457,7 +432,6 @@ class ReactionEngine:
 
         # Случайное решение
         if random.random() < chance:
-            self.set_cooldown(peer_id, user_id)
             self.peer_last_reply[peer_id] = now
 
             return ReactionDecision(
@@ -484,7 +458,7 @@ class ReactionEngine:
     def get_statistics(self):
         return {
             "messages_seen": self.message_count,
-            "active_cooldowns": len(self.user_cooldowns),
+            "active_cooldowns": 0,
             "last_message_time": self.last_message_time
         }
 

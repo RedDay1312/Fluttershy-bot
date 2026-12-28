@@ -248,62 +248,133 @@ def contains_phrase(text: str, phrase: str) -> bool:
 # =====================================================
 
 POSITIVE_WORDS = {
-    "хороший",
-    "прекрасный",
-    "милый",
-    "добрый",
-    "радостный",
-    "счастливый",
-    "весёлый",
-    "любить",
-    "обожать",
-    "спасибо",
-    "красивый",
-    "замечательный",
+    "хороший", "прекрасный", "милый", "добрый", "радостный",
+    "счастливый", "весёлый", "любить", "обожать", "спасибо",
+    "красивый", "замечательный", "отличный", "классный", "крутой",
+    "восхитительный", "удивительный", "довольный", "гордый",
+    "рад", "смешной", "забавный", "уютный", "приятный",
+    "нравиться", "кайф", "супер", "класс", "круто",
+    "здорово", "офигенно", "шикарно", "великолепно",
+    "счастье", "радость", "улыбаться", "смеяться", "облегчение",
+    "вдохновлять", "интересный", "восторг",
 }
 
 NEGATIVE_WORDS = {
-    "плохой",
-    "ужасный",
-    "грустный",
-    "печальный",
-    "злой",
-    "ненавидеть",
-    "страшный",
-    "отвратительный",
-    "одинокий",
-    "устать",
-    "обидеть",
-    "раздражать",
+    "плохой", "ужасный", "грустный", "печальный", "злой",
+    "ненавидеть", "страшный", "отвратительный", "одинокий",
+    "устать", "обидеть", "раздражать", "бесить", "беситься",
+    "злиться", "злость", "тревожный", "тревожно", "страшно",
+    "грустно", "плохо", "тоскливо", "скучно", "больно",
+    "обидно", "обида", "разочаровать", "разочарование",
+    "кошмар", "кошмарный", "ужас", "ужасно", "мерзкий",
+    "отвратительно", "ненависть", "депрессивный", "бесполезный",
+    "выгореть", "выгорание", "плакать", "слёзы", "провал",
+    "провалиться", "достать", "доставать", "достал",
+    "сломать", "сломаться", "проблема", "пиздец",
 }
 
+NEGATIONS = {"не", "ни", "нет", "без", "никогда", "ничуть", "вовсе"}
+INTENSIFIERS = {"очень", "ужасно", "безумно", "невероятно", "крайне", "настолько", "реально", "чертовски"}
+
+POSITIVE_PHRASES = (
+    r"\\bмне\\s+(?:очень\\s+)?хорошо\\b",
+    r"\\bя\\s+(?:очень\\s+)?рад[аы]?\\b",
+    r"\\bмне\\s+нравится\\b",
+    r"\\bв\\s+восторге\\b",
+    r"\\bнастроение\\s+(?:отличное|прекрасное|замечательное)\\b",
+    r"\\bвсё\\s+получилось\\b",
+    r"\\bполучилось\\s+отлично\\b",
+)
+
+NEGATIVE_PHRASES = (
+    r"\\bмне\\s+(?:очень\\s+)?плохо\\b",
+    r"\\bмне\\s+грустно\\b",
+    r"\\bмне\\s+одиноко\\b",
+    r"\\bмне\\s+тоскливо\\b",
+    r"\\bменя\\s+бесит\\b",
+    r"\\bя\\s+устал[а]?\\b",
+    r"\\bнет\\s+настроения\\b",
+    r"\\bвсё\\s+надоело\\b",
+    r"\\bя\\s+в\\s+ярости\\b",
+    r"\\bничего\\s+не\\s+получается\\b",
+)
 
 def analyze_sentiment(text: str) -> dict:
     """
-    Простейшая оценка эмоциональной окраски.
+    Локальная оценка тональности: словарь, устойчивые фразы,
+    отрицания, усилители и базовые эмоциональные эмодзи.
+    Это не психологическая диагностика и не пытается угадывать
+    настроение по нейтральным сообщениям.
     """
+    original = str(text or "").lower().replace("ё", "е")
+    lemmas = lemmatize(original)
+    positive = 0.0
+    negative = 0.0
+    positive_hits = 0
+    negative_hits = 0
 
-    words = set(lemmatize(text))
+    for index, lemma in enumerate(lemmas):
+        if lemma not in POSITIVE_WORDS and lemma not in NEGATIVE_WORDS:
+            continue
 
-    positive = len(words & POSITIVE_WORDS)
-    negative = len(words & NEGATIVE_WORDS)
+        previous = lemmas[max(0, index - 3):index]
+        negated = any(word in NEGATIONS for word in previous)
+        intensified = any(word in INTENSIFIERS for word in previous[-2:])
+        weight = 1.5 if intensified else 1.0
 
-    score = positive - negative
+        if lemma in POSITIVE_WORDS:
+            if negated:
+                negative += weight
+                negative_hits += 1
+            else:
+                positive += weight
+                positive_hits += 1
+        else:
+            if negated:
+                positive += weight
+                positive_hits += 1
+            else:
+                negative += weight
+                negative_hits += 1
 
-    if score > 0:
+    for pattern in POSITIVE_PHRASES:
+        if re.search(pattern, original):
+            positive += 1.5
+            positive_hits += 1
+
+    for pattern in NEGATIVE_PHRASES:
+        if re.search(pattern, original):
+            negative += 1.5
+            negative_hits += 1
+
+    if re.search(r"[❤💖💕💗😍🥰😊😄😁😂🤣]", original):
+        positive += 1.0
+        positive_hits += 1
+    if re.search(r"[😢😭😞😔😡🤬💔]", original):
+        negative += 1.0
+        negative_hits += 1
+
+    # Восклицание усиливает уже найденную эмоцию, но само по себе
+    # не превращает сообщение в позитивное или негативное.
+    if "!" in original or "！" in original:
+        if positive > negative:
+            positive += 0.25
+        elif negative > positive:
+            negative += 0.25
+
+    score = round(positive - negative, 2)
+    if score > 0.25:
         emotion = "positive"
-
-    elif score < 0:
+    elif score < -0.25:
         emotion = "negative"
-
     else:
         emotion = "neutral"
 
     return {
         "score": score,
         "emotion": emotion,
-        "positive_words": positive,
-        "negative_words": negative,
+        "positive_words": positive_hits,
+        "negative_words": negative_hits,
     }
 
 

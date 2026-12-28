@@ -367,14 +367,6 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         decision.emotion,
     )
 
-    log(
-        f"{username}: {text[:80]} "
-        f"| intent={decision.intent} "
-        f"| emotion={decision.emotion} "
-        f"| reply={decision.should_reply} "
-        f"| why={decision.reason}"
-    )
-
     if not decision.should_reply:
         return None, decision
 
@@ -494,6 +486,15 @@ def run_vk():
         from vkbottle.bot import Bot, Message
     except ImportError:
         from vkbottle import Bot, Message
+
+    # VKBottle uses Loguru and emits every empty Long Poll response at DEBUG.
+    # Keep warnings/errors, but hide transport and dispatcher internals.
+    try:
+        from loguru import logger as vk_logger
+        vk_logger.remove()
+        vk_logger.add(sys.stderr, level="WARNING")
+    except ImportError:
+        pass
 
     bot = Bot(token=token)
     username_cache = {}
