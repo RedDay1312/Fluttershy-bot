@@ -451,7 +451,7 @@ ROLEPLAY_PATTERNS = (
 )
 
 _ROLEPLAY_TARGET_RE = re.compile(
-    r"\\b(?:флаттершай\\w*|флатти\\w*|fluttershy|шай)\\b",
+    r"\b(?:флаттершай\w*|флатти\w*|fluttershy|шай)\b",
     re.I,
 )
 
