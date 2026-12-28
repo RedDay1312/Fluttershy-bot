@@ -40,21 +40,10 @@ def test_fluttershy_profile_topics_are_recognized_separately():
     )
     engine = TopicReactionEngine()
     for index, (text, expected) in enumerate(cases):
+        matched = engine._find_rule(text, FLUTTERSHY_RULES)
+        assert matched and matched[0] == expected, (text, matched)
         reply = engine.respond_fluttershy(text, user_id=f"profile-{index}")
-        assert reply, text
-        assert any(
-            key in reply.casefold()
-            for key in {
-                "shyness": ("стес", "застен", "грив", "новой компании"),
-                "fluttershy_home": ("домик", "лес", "зверуш"),
-                "angel_bunny": ("энджел", "кролик"),
-                "spike_affection": ("спайк", "дракон"),
-                "protective_kindness": ("добр", "защит", "друз"),
-                "flight_confidence": ("лет", "пегас", "увер"),
-                "talkative_when_comfortable": ("говор", "болт", "живот"),
-                "sewing_and_fashion": ("шв", "плать", "ткан", "воротник"),
-            }[expected]
-        ), (text, reply)
+        assert reply in matched[1], (text, reply)
 
 
 def test_fluttershy_profile_followup_uses_recent_character_topic():
