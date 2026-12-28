@@ -392,6 +392,18 @@ class ReactionEngine:
             "unknown": 0.7,
             "agreement": 0.55,
             "positive_statement": 0.65,
+            "gaming": 0.95,
+            "anime": 0.9,
+            "music": 0.85,
+            "creative": 0.9,
+            "technology": 0.9,
+            "work_study": 0.9,
+            "weather": 0.8,
+            "travel": 0.85,
+            "internet": 0.8,
+            "boredom": 1.15,
+            "hypothetical": 1.0,
+            "equestria": 1.1,
         }
 
         chance *= interesting_intents.get(intent, 0.55)

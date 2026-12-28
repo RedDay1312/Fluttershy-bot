@@ -24,6 +24,7 @@ from core.games import quiet_games
 from core.events import event_aside, event_reply
 from core.lore import lore_reply
 from core.liveliness import liveliness_reply
+from core.topic_reactions import topic_reply
 
 
 # ============================================================
@@ -671,6 +672,14 @@ class DialogueEngine:
         if not asks_name:
             event_line = event_reply(text)
 
+        topic_line = None
+        if not asks_name and not use_follow and not event_line:
+            topic_line = topic_reply(
+                text=text,
+                history=context_history,
+                user_id=user_id,
+            )
+
         game_line = None
         if not asks_name and not event_line:
             game_line = quiet_games.offer(
@@ -712,6 +721,9 @@ class DialogueEngine:
 
         elif mentions_known_pony(text) and mlp_reply:
             response = mlp_reply
+
+        elif topic_line:
+            response = topic_line
 
         elif live_line:
             response = live_line

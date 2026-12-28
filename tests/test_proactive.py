@@ -105,6 +105,33 @@ class ProactiveEngineTests(unittest.TestCase):
         second = engine.build_message(peer)
         self.assertNotEqual(first, second)
 
+    def test_equestria_context_uses_dedicated_proactive_questions(self):
+        engine = ProactiveEngine()
+        history = [
+            {"name": "Аня", "text": "Я хочу однажды побывать в Кантерлоте.", "is_bot": False},
+        ]
+        message = engine.build_message(2_000_000_011, history)
+        self.assertIn(message.removeprefix(next(
+            opener for opener in (
+                "Кстати, пока здесь немного тихо, хочу спросить:",
+                "О, у меня появилась одна мысль:",
+                "Можно я задам вам небольшой вопрос?",
+                "Мне стало любопытно, как вы думаете:",
+                "Давайте немного сменим тему. Вот что мне интересно:",
+                "Я тут кое-что придумала:",
+                "Хи-хи... А можно необычный вопрос?",
+                "Пока все отдыхают, спрошу кое-что:",
+            ) if message.startswith(opener)
+        )).strip(), TOPIC_STARTERS["equestria"])
+
+    def test_unusual_proactive_categories_are_available(self):
+        for category in (
+            "equestria", "mysteries", "absurd", "strange_science",
+            "paranormal", "deep_ocean", "what_if",
+        ):
+            self.assertIn(category, TOPIC_STARTERS)
+            self.assertGreaterEqual(len(TOPIC_STARTERS[category]), 4)
+
     def test_activity_tracking_starts_only_after_a_chat_message(self):
         engine = ProactiveEngine()
         self.assertEqual(engine.tracked_peers(), [])
