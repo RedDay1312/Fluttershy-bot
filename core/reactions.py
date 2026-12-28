@@ -293,31 +293,31 @@ class ReactionEngine:
         # Много сообщений за полминуты — она в толпе, а не в диалоге.
         crowded = len(traffic) >= 8
 
-        # Прямое обращение имеет высший приоритет
-        if addressed:
-            self.peer_last_reply[peer_id] = now
-            self.set_cooldown(peer_id, user_id)
-
-            return ReactionDecision(
-                True,
-                "direct_address",
-                intent,
-                emotion,
-                priority=1.0,
-                delay=random.uniform(1.0, 2.0)
-            )
-
-        # Личные сообщения обрабатываются отдельно
+        # Личные сообщения обрабатываются отдельно: они всегда адресованы боту.
+        # Проверяем их до общего флага addressed, иначе ветка private_message
+        # недостижима, поскольку is_direct_message уже включён в addressed.
         if is_direct_message:
             self.set_cooldown(peer_id, user_id)
-
             return ReactionDecision(
                 True,
                 "private_message",
                 intent,
                 emotion,
                 priority=1.0,
-                delay=random.uniform(1.0, 2.0)
+                delay=random.uniform(1.0, 2.0),
+            )
+
+        # Прямое упоминание в групповой беседе имеет высший приоритет.
+        if addressed:
+            self.peer_last_reply[peer_id] = now
+            self.set_cooldown(peer_id, user_id)
+            return ReactionDecision(
+                True,
+                "direct_address",
+                intent,
+                emotion,
+                priority=1.0,
+                delay=random.uniform(1.0, 2.0),
             )
 
         event = classify_event(text)
