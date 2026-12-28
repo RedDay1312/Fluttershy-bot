@@ -1,6 +1,6 @@
 from core.chat_log import clear, record, recent
 from core.dialogue import DialogueEngine
-from core.lore import lore_reply
+from core.lore import ANSWERS, lore_reply
 
 
 def test_sglypa_questions_get_specific_local_answers():
@@ -17,7 +17,7 @@ def test_spoilerna_has_a_local_description_and_health_caution():
     description = lore_reply("Что такое Спойлерная?")
     health = lore_reply("В Спойлерной у меня высокая температура")
 
-    assert description in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["identity"]
+    assert description in ANSWERS["spoiler"]["identity"]
     assert health and "не заменяю врача" in health
 
 
@@ -97,13 +97,9 @@ def test_sglypa_has_many_topic_specific_answers():
         ("Расскажи историю про Сглыпу", ("зайчон", "искать")),
         ("Сглыпа правда чат-бот?", ("чат-бот", "бот")),
     ]
-    for question, expected in checks:
+    for question, category in checks:
         answer = lore_reply(question)
-        assert answer
-        if question == "Можно ли рассказать секрет в Спойлерной?":
-            assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["privacy"]
-        else:
-            assert any(token in answer.lower() for token in expected), (question, answer)
+        assert answer in ANSWERS["spoiler"][category], (question, answer, category)
 
 
 def test_sglypa_unknown_personal_facts_are_not_invented():
@@ -118,9 +114,9 @@ def test_sglypa_unknown_personal_facts_are_not_invented():
 
 def test_spoilerna_has_answers_for_purpose_rules_and_privacy():
     checks = [
-        ("Для чего нужна Спойлерная?", ("поддерж", "пережив")),
-        ("Какие правила в Спойлерной?", ("официальн", "уваж")),
-        ("Можно ли рассказать секрет в Спойлерной?", ("конфиденциальность", "личн")),
+        ("Для чего нужна Спойлерная?", "purpose"),
+        ("Какие правила в Спойлерной?", "rules"),
+        ("Можно ли рассказать секрет в Спойлерной?", "privacy"),
         ("Спойлерная — это настоящая лечебница?", ("больниц", "медицин")),
         ("Кто создал Спойлерную?", ("не рассказывали", "не знаю")),
         ("Кто администратор Спойлерной?", ("не знаю", "неизвест")),
@@ -146,7 +142,7 @@ def test_lore_understands_followup_about_spoilerna():
         {"role": "assistant", "text": "Это наша общая беседа, где можно поддерживать друг друга."},
     ]
     answer = lore_reply("А кто там обычно общается?", history=history)
-    assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["members"]
+    assert answer in ANSWERS["spoiler"]["members"]
 
 
 def test_lore_does_not_attach_unrelated_message_to_old_topic():
@@ -160,7 +156,7 @@ def test_lore_switches_to_the_latest_explicit_entity():
         {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
     ]
     answer = lore_reply("А что там происходит?", history=history)
-    assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["atmosphere"]
+    assert answer in ANSWERS["spoiler"]["atmosphere"]
 
 
 def test_dialogue_engine_carries_sglypa_topic_into_followup():
@@ -174,7 +170,7 @@ def test_dialogue_engine_carries_spoilerna_topic_into_followup():
     engine = DialogueEngine()
     engine.respond("Что такое Спойлерная?", user_id="lore-followup-spoiler", username="Аня")
     answer = engine.respond("А кто там обычно общается?", user_id="lore-followup-spoiler", username="Аня")
-    assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["members"]
+    assert answer in ANSWERS["spoiler"]["members"]
 
 
 def test_sglypa_question_paraphrases_are_understood():
@@ -187,19 +183,19 @@ def test_sglypa_question_paraphrases_are_understood():
         ("У Сглыпы есть братья?", ("семье", "семьи", "не рассказывала")),
         ("Кто написал Сглыпу?", ("техническ", "не знаю", "не берусь")),
     ]
-    for question, fragments in cases:
+    for question, category in cases:
         answer = lore_reply(question)
-        assert answer and any(item in answer.lower() for item in fragments), (question, answer)
+        assert answer in ANSWERS["spoiler"][category], (question, answer, category)
 
 
 def test_spoilerna_question_paraphrases_are_understood():
     cases = [
-        ("Почему в Спойлерной такая атмосфера?", ("атмосфер", "спокой", "тихое место")),
-        ("Что обычно обсуждают в Спойлерной?", ("закрытого списка", "разные вещи", "повседнев")),
-        ("Можно ли вступить в Спойлерную?", ("присоедин", "можно")),
-        ("Что делать, если участники Спойлерной поссорились?", ("спор", "ссор", "тон")),
-        ("Кто там обычно общается в Спойлерной?", ("участник", "люди", "список")),
-        ("Спойлерная лечит людей?", ("не больниц", "не заменяет", "неправильно")),
+        ("Почему в Спойлерной такая атмосфера?", "atmosphere"),
+        ("Что обычно обсуждают в Спойлерной?", "topics"),
+        ("Можно ли вступить в Спойлерную?", "welcome"),
+        ("Что делать, если участники Спойлерной поссорились?", "conflict"),
+        ("Кто там обычно общается в Спойлерной?", "members"),
+        ("Спойлерная лечит людей?", "healing"),
     ]
     for question, fragments in cases:
         answer = lore_reply(question)
@@ -212,7 +208,7 @@ def test_lore_understands_followup_about_sglypa_without_repeating_name():
         {"role": "assistant", "text": "Сглыпа — мой давний друг."},
     ]
     answer = lore_reply("А он добрый?", history=history)
-    assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["sglypa"]["kindness"]
+    assert answer in ANSWERS["sglypa"]["kindness"]
 
 
 def test_lore_understands_followup_about_spoilerna_without_repeating_name():
@@ -221,7 +217,7 @@ def test_lore_understands_followup_about_spoilerna_without_repeating_name():
         {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
     ]
     answer = lore_reply("А какая там атмосфера?", history=history)
-    assert answer in __import__("core.lore", fromlist=["ANSWERS"]).ANSWERS["spoiler"]["atmosphere"]
+    assert answer in ANSWERS["spoiler"]["atmosphere"]
 
 
 def test_lore_does_not_attach_unrelated_message_to_old_topic():
