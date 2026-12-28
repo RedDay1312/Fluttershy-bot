@@ -637,6 +637,11 @@ def _spoiler_reply(text: str, rng: random.Random) -> str:
     normalized = _normalize(text)
     unknown = KNOWLEDGE_BASE["spoiler"]["unknown"]
 
+    # Слова «лечебница» и «больница» направляем в отдельную ветку,
+    # чтобы прямой вопрос о лечении не попадал в общий ответ о беседе.
+    if "лечебниц" in normalized or "больниц" in normalized:
+        return _choose(ANSWERS["spoiler"]["healing"], rng)
+
     # Отдельно отвечаем на вопросы, где нельзя обещать лишнего.
     if _has(normalized, ("кто создал", "кто основал", "кто придумал беседу", "кто первый создал", "основатель беседы", "владелец беседы")):
         return _choose(ANSWERS["spoiler"]["creator"], rng)
