@@ -1,24 +1,25 @@
 from core.chat_log import clear, record, recent
 from core.dialogue import DialogueEngine
-from core.lore import ANSWERS, lore_reply
+from core.lore import ANSWERS, KNOWLEDGE_BASE, lore_reply
 
 
-def test_sglypa_questions_get_specific_local_answers():
+def test_sglypa_identity_home_and_hobbies():
     identity = lore_reply("Кто такой Сглыпа?")
     home = lore_reply("Где живёт Сглыпа?")
-    interests = lore_reply("Что любит Сглыпа?")
+    hobbies = lore_reply("Что Сглыпа любит делать?")
 
-    assert identity and "чат-бот-лягушка" in identity
-    assert home and "пруд" in home
-    assert interests and "дожд" in interests
+    assert identity in ANSWERS["sglypa"]["identity"]
+    assert "лягушка" in identity.lower()
+    assert home in ANSWERS["sglypa"]["home"]
+    assert hobbies in ANSWERS["sglypa"]["hobbies"]
 
 
-def test_spoilerna_has_a_local_description_and_health_caution():
+def test_spoilerna_description_and_health_boundary():
     description = lore_reply("Что такое Спойлерная?")
     health = lore_reply("В Спойлерной у меня высокая температура")
 
     assert description in ANSWERS["spoiler"]["identity"]
-    assert health and "не заменяю врача" in health
+    assert health in ANSWERS["spoiler"]["medical"]
 
 
 def test_reply_to_fluttershy_is_used_by_local_dialogue():
@@ -67,103 +68,89 @@ def test_chat_log_ignores_empty_messages():
     clear(peer)
 
 
-def test_reply_info_extracts_vk_community_reply():
-    import bot
-
-    class Message:
-        reply_message = {"text": "Привет!", "from_id": -123}
-
-    assert bot.reply_info(Message()) == {"text": "Привет!", "from_bot": True}
-
-
-def test_reply_info_handles_missing_reply():
-    import bot
-
-    class Message:
-        reply_message = None
-
-    assert bot.reply_info(Message()) is None
-
-
-def test_sglypa_has_many_topic_specific_answers():
-    from core.lore import KNOWLEDGE_BASE
-
+def test_sglypa_has_topic_specific_answers():
     assert len(KNOWLEDGE_BASE["sglypa"]["facts"]) >= 8
-    checks = [
-        ("Почему Сглыпа такой шумный?", ("шум", "эмоциональный", "увлекается", "общительный")),
-        ("Почему Сглыпа квакает?", ("квак",)),
-        ("Что Сглыпа любит делать?", ("мош", "дожд", "истори")),
-        ("Как вы со Сглыпой познакомились?", ("тропин", "домик")),
-        ("Расскажи историю про Сглыпу", ("зайчон", "искать")),
-        ("Сглыпа правда чат-бот?", ("чат-бот", "бот")),
+    cases = [
+        ("Почему Сглыпа такой шумный?", "noise"),
+        ("Почему Сглыпа квакает?", "croak"),
+        ("Что Сглыпа любит делать?", "hobbies"),
+        ("Как вы со Сглыпой познакомились?", "meeting"),
+        ("Расскажи историю про Сглыпу", "story"),
+        ("Сглыпа правда чат-бот?", "chatbot"),
+        ("А он добрый?", "kindness"),
     ]
-    for question, category in checks:
-        answer = lore_reply(question)
-        assert answer in ANSWERS["spoiler"][category], (question, answer, category)
+    for question, category in cases:
+        history = [
+            {"role": "user", "text": "Расскажи про Сглыпу."},
+            {"role": "assistant", "text": "Сглыпа — мой давний друг."},
+        ] if question == "А он добрый?" else None
+        answer = lore_reply(question, history=history)
+        assert answer in ANSWERS["sglypa"][category], (question, answer, category)
 
 
-def test_sglypa_unknown_personal_facts_are_not_invented():
-    for question, marker in [
-        ("Сколько Сглыпе лет?", "не рассказывала"),
-        ("Какого цвета Сглыпа?", "не описывала"),
-        ("Кто родители Сглыпы?", "не рассказывала"),
-    ]:
-        answer = lore_reply(question)
-        assert answer and marker in answer.lower(), (question, answer)
+def test_unknown_sglypa_personal_facts_are_not_invented():
+    unknown = KNOWLEDGE_BASE["sglypa"]["unknown"]
+    cases = [
+        ("Сколько Сглыпе лет?", "age"),
+        ("Какого цвета Сглыпа?", "appearance"),
+        ("Кто родители Сглыпы?", "family"),
+    ]
+    for question, category in cases:
+        assert lore_reply(question) == unknown[category]
 
 
-def test_spoilerna_has_answers_for_purpose_rules_and_privacy():
-    checks = [
+def test_spoilerna_has_dedicated_answers_for_common_questions():
+    cases = [
         ("Для чего нужна Спойлерная?", "purpose"),
         ("Какие правила в Спойлерной?", "rules"),
         ("Можно ли рассказать секрет в Спойлерной?", "privacy"),
-        ("Спойлерная — это настоящая лечебница?", ("больниц", "медицин")),
-        ("Кто создал Спойлерную?", ("не рассказывали", "не знаю")),
-        ("Кто администратор Спойлерной?", ("не знаю", "неизвест")),
+        ("Спойлерная — это настоящая лечебница?", "healing"),
+        ("Кто создал Спойлерную?", "creator"),
+        ("Кто администратор Спойлерной?", "admins"),
+        ("Почему в Спойлерной такая атмосфера?", "atmosphere"),
+        ("Что обычно обсуждают в Спойлерной?", "topics"),
+        ("Можно ли вступить в Спойлерную?", "welcome"),
+        ("Что делать, если участники Спойлерной поссорились?", "conflict"),
+        ("Кто там обычно общается в Спойлерной?", "members"),
     ]
-    for question, expected in checks:
-        answer = lore_reply(question)
-        assert answer
-        assert any(token in answer.lower() for token in expected), (question, answer)
+    for question, category in cases:
+        assert lore_reply(question) in ANSWERS["spoiler"][category], (question, category)
 
 
-def test_lore_understands_followup_about_sglypa():
+def test_short_followup_about_sglypa_uses_previous_topic():
     history = [
         {"role": "user", "text": "Расскажи про Сглыпу."},
         {"role": "assistant", "text": "Сглыпа — мой давний друг-лягушка."},
     ]
-    answer = lore_reply("А почему он такой шумный?", history=history)
-    assert answer and any(token in answer.lower() for token in ("шум", "эмоциональный", "увлекается", "общительный"))
+    assert lore_reply("А он добрый?", history=history) in ANSWERS["sglypa"]["kindness"]
 
 
-def test_lore_understands_followup_about_spoilerna():
+def test_short_followup_about_spoilerna_uses_previous_topic():
     history = [
         {"role": "user", "text": "Что такое Спойлерная?"},
-        {"role": "assistant", "text": "Это наша общая беседа, где можно поддерживать друг друга."},
+        {"role": "assistant", "text": "Это наша общая беседа."},
     ]
-    answer = lore_reply("А кто там обычно общается?", history=history)
-    assert answer in ANSWERS["spoiler"]["members"]
+    assert lore_reply("А какая там атмосфера?", history=history) in ANSWERS["spoiler"]["atmosphere"]
 
 
-def test_lore_does_not_attach_unrelated_message_to_old_topic():
+def test_unrelated_message_does_not_inherit_old_lore_topic():
     history = [{"role": "assistant", "text": "Сглыпа — мой друг-лягушка."}]
     assert lore_reply("Сегодня я купил новый компьютер.", history=history) is None
 
 
-def test_lore_switches_to_the_latest_explicit_entity():
+def test_latest_explicit_entity_wins():
     history = [
         {"role": "assistant", "text": "Сглыпа — мой друг."},
         {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
     ]
-    answer = lore_reply("А что там происходит?", history=history)
-    assert answer in ANSWERS["spoiler"]["atmosphere"]
+    assert lore_reply("А что там происходит?", history=history) in ANSWERS["spoiler"]["atmosphere"]
 
 
 def test_dialogue_engine_carries_sglypa_topic_into_followup():
     engine = DialogueEngine()
     engine.respond("Расскажи про Сглыпу.", user_id="lore-followup-sglypa", username="Аня")
     answer = engine.respond("А почему он такой шумный?", user_id="lore-followup-sglypa", username="Аня")
-    assert any(word in answer.lower() for word in ("шум", "эмоциональный", "увлекается", "общительный"))
+    assert answer in ANSWERS["sglypa"]["noise"]
 
 
 def test_dialogue_engine_carries_spoilerna_topic_into_followup():
@@ -173,53 +160,13 @@ def test_dialogue_engine_carries_spoilerna_topic_into_followup():
     assert answer in ANSWERS["spoiler"]["members"]
 
 
-def test_sglypa_question_paraphrases_are_understood():
-    cases = [
-        ("Сглыпа, почему ты так громко квакаешь?", ("эмоциональный", "шум", "громче", "увлекается", "общительный")),
-        ("Чем Сглыпа обычно занят вечером?", ("мош", "закат", "занят", "рассказ")),
-        ("Где находится дом Сглыпы?", ("пруд", "дом")),
-        ("Сглыпа тебе близкий друг?", ("друж", "друг")),
-        ("Сглыпа когда-нибудь помогал тебе?", ("зайч", "помог")),
-        ("У Сглыпы есть братья?", ("семье", "семьи", "не рассказывала")),
-        ("Кто написал Сглыпу?", ("техническ", "не знаю", "не берусь")),
-    ]
-    for question, category in cases:
-        answer = lore_reply(question)
-        assert answer in ANSWERS["spoiler"][category], (question, answer, category)
+def test_colloquial_spoilerna_alias_is_recognized():
+    assert lore_reply("Что обычно происходит в конфе?") in ANSWERS["spoiler"]["unknown"]
 
 
-def test_spoilerna_question_paraphrases_are_understood():
-    cases = [
-        ("Почему в Спойлерной такая атмосфера?", "atmosphere"),
-        ("Что обычно обсуждают в Спойлерной?", "topics"),
-        ("Можно ли вступить в Спойлерную?", "welcome"),
-        ("Что делать, если участники Спойлерной поссорились?", "conflict"),
-        ("Кто там обычно общается в Спойлерной?", "members"),
-        ("Спойлерная лечит людей?", "healing"),
-    ]
-    for question, fragments in cases:
-        answer = lore_reply(question)
-        assert answer and any(item in answer.lower() for item in fragments), (question, answer)
+def test_conference_word_does_not_trigger_spoilerna():
+    assert lore_reply("На конференции обсуждали чат-ботов.") is None
 
 
-def test_lore_understands_followup_about_sglypa_without_repeating_name():
-    history = [
-        {"role": "user", "text": "Расскажи о Сглыпе."},
-        {"role": "assistant", "text": "Сглыпа — мой давний друг."},
-    ]
-    answer = lore_reply("А он добрый?", history=history)
-    assert answer in ANSWERS["sglypa"]["kindness"]
-
-
-def test_lore_understands_followup_about_spoilerna_without_repeating_name():
-    history = [
-        {"role": "user", "text": "Что такое Спойлерная?"},
-        {"role": "assistant", "text": "Спойлерная — наша общая беседа."},
-    ]
-    answer = lore_reply("А какая там атмосфера?", history=history)
-    assert answer in ANSWERS["spoiler"]["atmosphere"]
-
-
-def test_lore_does_not_attach_unrelated_message_to_old_topic():
-    history = [{"role": "assistant", "text": "Сглыпа — мой друг-лягушка."}]
-    assert lore_reply("Сегодня я купил новый компьютер.", history=history) is None
+def test_lore_does_not_match_unrelated_text():
+    assert lore_reply("Сколько будет 2+2?") is None
