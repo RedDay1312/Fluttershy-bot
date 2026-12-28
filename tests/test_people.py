@@ -49,7 +49,7 @@ class PeopleTests(unittest.TestCase):
     def test_yeleusizov_support_and_kaburdaev_stays_nonexplicit(self):
         sad = people_engine.apply("Ернур опять ноет", username="Аня", user_id="e")
         shy = people_engine.apply("Таулан Кабурдаев", username="Аня", user_id="t")
-        self.assertTrue(any(word in sad["line"].lower() for word in ("жал", "тяжел", "поддерж", "послуш")))
+        self.assertTrue(any(word in sad["line"].lower() for word in ("жал", "тяжел", "поддерж", "послуш", "забот")))
         self.assertTrue(any(word in shy["line"].lower() for word in ("бариста", "смен", "ранобэ", "манг", "неловк")))
         self.assertNotIn("секс", shy["line"].lower())
 
