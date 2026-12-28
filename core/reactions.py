@@ -16,6 +16,7 @@ from config import (
 from core.intents import classify_intent
 from core.nlp import analyze_sentiment
 from core.events import GROUP_CHANCES, GROUP_GAP, classify_event
+from core.interjections import InterjectionEngine, has_interjection_opportunity
 
 
 @dataclass
@@ -51,6 +52,7 @@ class ReactionEngine:
         self.peer_traffic = defaultdict(lambda: deque(maxlen=80))
         self.peer_last_reply = {}
         self.peer_event_reply = {}
+        self.peer_interjection_time = {}
 
         self.personality = PERSONALITY
 
@@ -234,7 +236,8 @@ class ReactionEngine:
         user_id,
         peer_id,
         is_own_message=False,
-        is_direct_message=False
+        is_direct_message=False,
+        chat_history=None,
     ):
         """
         Принимает новое сообщение и решает,
@@ -359,6 +362,32 @@ class ReactionEngine:
                 emotion
             )
 
+        # Отдельный повод для содержательного вклинивания в разговор
+        # нескольких участников: поправка, полезная деталь или помощь в споре.
+        # Это не общий шанс на болтовню — нужен конкретный распознанный повод.
+        if (
+            has_interjection_opportunity(text)
+            and InterjectionEngine.is_active_discussion(chat_history, text)
+        ):
+            since_interjection = now - self.peer_interjection_time.get(peer_id, 0)
+            if since_interjection >= 180:
+                interjection_chance = 0.36 if not crowded else 0.18
+                if self.is_quiet_hours():
+                    interjection_chance *= 0.35
+
+                if random.random() < interjection_chance:
+                    self.peer_interjection_time[peer_id] = now
+                    self.peer_last_reply[peer_id] = now
+                    self.set_cooldown(peer_id, user_id)
+                    return ReactionDecision(
+                        True,
+                        "group_interjection",
+                        intent,
+                        emotion,
+                        priority=interjection_chance,
+                        delay=random.uniform(1.8, 3.2),
+                    )
+
         # В тихие часы вмешиваемся реже.
         # В толпе базовая вероятность маленькая: участник, а не ведущий.
         quiet_multiplier = 0.35 if self.is_quiet_hours() else 1.0
@@ -472,12 +501,14 @@ def evaluate_message(
     user_id,
     peer_id,
     is_own_message=False,
-    is_direct_message=False
+    is_direct_message=False,
+    chat_history=None,
 ):
     return reaction_engine.evaluate(
         text=text,
         user_id=user_id,
         peer_id=peer_id,
         is_own_message=is_own_message,
-        is_direct_message=is_direct_message
+        is_direct_message=is_direct_message,
+        chat_history=chat_history,
     )
