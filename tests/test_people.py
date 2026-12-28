@@ -49,9 +49,64 @@ class PeopleTests(unittest.TestCase):
     def test_yeleusizov_support_and_kaburdaev_stays_nonexplicit(self):
         sad = people_engine.apply("Ернур опять ноет", username="Аня", user_id="e")
         shy = people_engine.apply("Таулан Кабурдаев", username="Аня", user_id="t")
-        self.assertTrue("жал" in sad["line"].lower() or "тяжел" in sad["line"].lower())
-        self.assertTrue("неловк" in shy["line"].lower())
+        self.assertTrue(any(word in sad["line"].lower() for word in ("жал", "тяжел", "поддерж", "послуш", "забот")))
+        self.assertTrue(any(word in shy["line"].lower() for word in ("бариста", "смен", "ранобэ", "манг", "неловк")))
         self.assertNotIn("секс", shy["line"].lower())
+
+
+    def test_new_participant_profiles_are_recognized(self):
+        cases = {
+            "Рустам Бабаханов": "rustam",
+            "Александр Прайм": "prime",
+            "Бекболат": "prime",
+            "Илья Исаченко": "ilya",
+            "Роман Тимошин": "roman",
+            "Таулан Кабурдаев": "kaburdaev",
+            "А. Турлыбеков": "turlybekov",
+        }
+        for text, expected in cases.items():
+            found = find_people(text)
+            self.assertTrue(found, text)
+            self.assertEqual(found[0]["id"], expected, text)
+
+    def test_participant_topics_are_used_when_the_participant_speaks(self):
+        message = "сегодня самбо, потом энергетик, а завтра опять пары"
+        result = people_engine.apply(
+            message,
+            username="Рустам Бабаханов",
+            user_id="rustam-self-topic",
+        )
+        self.assertEqual(result["mode"], "aside")
+        rustam = next(person for person in find_people("Рустам Бабаханов"))
+        topic_replies = [
+            reply
+            for topic in rustam.get("topic_replies", {}).values()
+            for reply in topic.get("replies", [])
+        ]
+        self.assertIn(result["line"], topic_replies)
+
+    def test_topic_specific_replies_are_selected(self):
+        cases = [
+            ("Рустам опять рассказывает про Нацуки", "rustam"),
+            ("Рустам не выспался и пьёт энергетик", "rustam"),
+            ("Бекболат снова спорит про донаты", "prime"),
+            ("Абиюков опять рассказывает про Ozon", "abiyukov"),
+            ("Алдияр назвал это ларпом", "turlybekov"),
+            ("Таулан после смены читает ранобэ", "kaburdaev"),
+            ("Илья Исаченко попал в очередную шутку", "ilya"),
+            ("Роман Тимошин опять хейтит One Piece", "roman"),
+            ("Кувано снова спорит в Твиттере", "kuvano"),
+        ]
+        for message, expected_id in cases:
+            result = people_engine.apply(message, username="Аня", user_id=expected_id)
+            self.assertIn(result["mode"], ("replace", "aside"), message)
+            profile = next(person for person in find_people(message) if person["id"] == expected_id)
+            topic_replies = [
+                reply
+                for topic in profile.get("topic_replies", {}).values()
+                for reply in topic.get("replies", [])
+            ]
+            self.assertIn(result["line"], topic_replies, message)
 
 
 if __name__ == "__main__":
