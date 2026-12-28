@@ -69,6 +69,22 @@ class PeopleTests(unittest.TestCase):
             self.assertTrue(found, text)
             self.assertEqual(found[0]["id"], expected, text)
 
+    def test_participant_topics_are_used_when_the_participant_speaks(self):
+        message = "сегодня самбо, потом энергетик, а завтра опять пары"
+        result = people_engine.apply(
+            message,
+            username="Рустам Бабаханов",
+            user_id="rustam-self-topic",
+        )
+        self.assertEqual(result["mode"], "aside")
+        rustam = next(person for person in find_people("Рустам Бабаханов"))
+        topic_replies = [
+            reply
+            for topic in rustam.get("topic_replies", {}).values()
+            for reply in topic.get("replies", [])
+        ]
+        self.assertIn(result["line"], topic_replies)
+
     def test_topic_specific_replies_are_selected(self):
         cases = [
             ("Рустам опять рассказывает про Нацуки", "rustam"),
