@@ -50,6 +50,26 @@ def trace(message):
         log(f"[DEBUG] {message}")
 
 
+def _diagnostic_call(stage, callback, *args, matched=None, **kwargs):
+    """Измеряет длительность этапа общей обработки сообщения."""
+    started = time.perf_counter()
+    try:
+        result = callback(*args, **kwargs)
+    except Exception as error:
+        diagnostics.event(stage, "error", {
+            "error": f"{type(error).__name__}: {error}",
+            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+        })
+        raise
+
+    was_matched = matched(result) if matched is not None else bool(result)
+    diagnostics.event(stage, "success" if was_matched else "no_match", {
+        "matched": bool(was_matched),
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+    })
+    return result
+
+
 # OrderedDict сохраняет порядок вставки — вытесняем самые старые ключи,
 # а не очищаем всю защиту от дублей разом.
 processed_messages = OrderedDict()
@@ -453,18 +473,24 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     diagnostics.event("input", "normalized", {"private": bool(private), "direct_address": bool(addressed_extra), "reply_to": bool(reply_to)}, trace_id)
 
     # Видим всю беседу, а не только свою пару «пользователь—бот».
-    record_chat(peer_id, username, text)
-    chat_history = recent_chat(peer_id, limit=12)
+    _diagnostic_call("chat_log_write", record_chat, peer_id, username, text)
+    chat_history = _diagnostic_call(
+        "chat_history_load", recent_chat, peer_id, limit=12,
+        matched=lambda items: bool(items),
+    )
     diagnostics.event("chat_history", "loaded", {"messages": len(chat_history), "reply_to": bool(reply_to)}, trace_id)
     trace(f"контекст: peer={peer_id} сообщений_в_ленте={len(chat_history)} reply_to={bool(reply_to)}")
 
-    decision = reaction_engine.evaluate(
+    decision = _diagnostic_call(
+        "reaction_engine",
+        reaction_engine.evaluate,
         text=text,
         user_id=user_id,
         peer_id=peer_id,
         is_own_message=False,
         is_direct_message=private or addressed_extra,
         chat_history=chat_history,
+        matched=lambda value: bool(value.should_reply),
     )
 
     diagnostics.event("reaction_engine", "reply" if decision.should_reply else "ignore", {"reason": decision.reason, "intent": decision.intent, "emotion": decision.emotion, "priority": decision.priority, "delay": decision.delay}, trace_id)
@@ -475,11 +501,20 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         f"addressed_by_reply={addressed_extra}"
     )
 
-    facts = learn_from_user_message(text, user_id, username)
+    facts = _diagnostic_call(
+        "learning",
+        learn_from_user_message,
+        text,
+        user_id,
+        username,
+        matched=lambda value: bool(value),
+    )
     diagnostics.event("learning", "facts_found" if facts else "no_facts", {"facts_count": len(facts), "categories": sorted({str(item.get("category", "unknown")) for item in facts if isinstance(item, dict)})}, trace_id)
     trace(f"память/обучение: user={user_id} новых_фактов={len(facts)}")
 
-    memory_saved = save_user_message(
+    memory_saved = _diagnostic_call(
+        "user_memory_write",
+        save_user_message,
         user_id,
         peer_id,
         username,
@@ -490,7 +525,9 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     diagnostics.event("memory", "saved" if memory_saved else "error", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
 
     try:
-        personality_engine.update_from_interaction(
+        _diagnostic_call(
+            "personality_update",
+            personality_engine.update_from_interaction,
             user_id=user_id,
             text=text,
             intent=decision.intent,
@@ -502,7 +539,9 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     else:
         diagnostics.event("personality", "updated", {"user_id": str(user_id)}, trace_id)
 
-    context_saved = add_user_context(
+    context_saved = _diagnostic_call(
+        "user_context_write",
+        add_user_context,
         peer_id,
         user_id,
         text,
@@ -516,14 +555,20 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         return None, decision
 
     try:
-        style = personality_engine.get_response_style(user_id)
+        style = _diagnostic_call(
+            "personality_style_load",
+            personality_engine.get_response_style,
+            user_id,
+        )
     except Exception as error:
         style = None
         diagnostics.event("personality_style", "error", {"error": f"{type(error).__name__}: {error}"}, trace_id)
     diagnostics.event("personality_style", "loaded" if style else "default", {"available": bool(style)}, trace_id)
 
     generation_started = time.perf_counter()
-    response = generate_response(
+    response = _diagnostic_call(
+        "dialogue_generation",
+        generate_response,
         text=text,
         user_id=str(user_id),
         username=username,
@@ -533,6 +578,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         reply_to=reply_to,
         chat_history=chat_history,
         interjection_mode=(decision.reason == "group_interjection"),
+        matched=lambda value: bool(value and str(value).strip()),
     )
 
     generation_ms = (time.perf_counter() - generation_started) * 1000
@@ -549,7 +595,9 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     if len(response) > MAX_MESSAGE_LENGTH:
         response = response[:MAX_MESSAGE_LENGTH]
 
-    bot_memory_saved = save_bot_message(
+    bot_memory_saved = _diagnostic_call(
+        "bot_memory_write",
+        save_bot_message,
         user_id,
         peer_id,
         response,
@@ -558,9 +606,11 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
     diagnostics.event("memory", "bot_reply_saved" if bot_memory_saved else "bot_reply_save_error", {"intent": decision.intent}, trace_id)
 
-    record_chat(peer_id, BOT_NAME, response, is_bot=True)
+    _diagnostic_call("bot_chat_log_write", record_chat, peer_id, BOT_NAME, response, is_bot=True)
 
-    bot_context_saved = add_bot_context(
+    bot_context_saved = _diagnostic_call(
+        "bot_context_write",
+        add_bot_context,
         peer_id,
         user_id,
         response,
