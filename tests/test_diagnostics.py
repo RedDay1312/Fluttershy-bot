@@ -33,6 +33,15 @@ class DiagnosticStoreTests(unittest.TestCase):
         self.assertEqual(len(traces), 2)
         self.assertEqual([item["id"] for item in traces], [third, second])
 
+    def test_finish_current_closes_active_trace(self):
+        store = DiagnosticStore()
+        trace_id = store.begin("failed message")
+        self.assertTrue(store.finish_current("error", {"error": "test"}))
+        trace = store.latest(1)[0]
+        self.assertEqual(trace["id"], trace_id)
+        self.assertEqual(trace["result"], "error")
+        self.assertFalse(store.event("late_event", "ignored"))
+
     def test_events_after_finish_do_not_modify_completed_trace(self):
         store = DiagnosticStore()
         trace_id = store.begin("test")
