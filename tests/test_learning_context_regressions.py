@@ -33,9 +33,10 @@ class PendingQuestionRegressionTests(unittest.TestCase):
 
     def test_stale_question_does_not_capture_unrelated_yes(self):
         engine = ContextEngine()
-        state = engine.add_message(
+        engine.add_message(
             "2000000003", "123", "assistant", "Ты хочешь продолжить?"
         )
+        state = engine.get_state("2000000003", "123")
         state.pending_question_at = time.time() - PENDING_QUESTION_TTL - 1
 
         relation = engine.analyze_relation("2000000003", "123", "да")
@@ -46,9 +47,10 @@ class PendingQuestionRegressionTests(unittest.TestCase):
 
     def test_non_question_reply_clears_pending_question(self):
         engine = ContextEngine()
-        state = engine.add_message(
+        engine.add_message(
             "2000000003", "123", "assistant", "Ты хочешь продолжить?"
         )
+        state = engine.get_state("2000000003", "123")
         engine.add_message("2000000003", "123", "assistant", "Хорошо, поняла.")
         self.assertEqual(state.pending_question, "")
         self.assertEqual(state.pending_question_at, 0.0)
