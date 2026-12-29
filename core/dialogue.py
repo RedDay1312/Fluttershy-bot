@@ -16,6 +16,7 @@ from core.intents import classify_intent
 from core.nlp import analyze_sentiment, clean_text
 from core.context import get_conversation_context, is_short_reply
 from core.memory import memory
+from core.conversation_memory import ConversationMemory
 from core.persona_pack import EXTRA_DIALOGUES, contextual_followup
 from core.conversation_analyzer import contextual_reply, ground_open_reply
 from core.voice import voice_engine
@@ -331,7 +332,13 @@ class DialogueState:
 
 class DialogueEngine:
 
-    def __init__(self, personality=None):
+    def __init__(self, personality=None, conversation_memory=None):
+
+        self.conversation_memory = (
+            conversation_memory
+            if conversation_memory is not None
+            else ConversationMemory(memory)
+        )
 
         self.personality = DEFAULT_PERSONALITY.copy()
 
@@ -672,6 +679,21 @@ class DialogueEngine:
             "timestamp": time.time(),
         })
 
+        memory_request = self.conversation_memory.handle_request(
+            text,
+            user_id,
+            peer_id=peer_id,
+        )
+        if memory_request:
+            diagnostics.event("conversation_memory", "explicit_request", {
+                "user_id": user_id,
+                "request_type": (
+                    "pin" if self.conversation_memory._pin_payload(text)
+                    else "summary"
+                ),
+            })
+            return self._finish(state, text, memory_request, intent, emotion)
+
         # Цитата из сообщения, на которое ответили, становится явным
         # контекстом для локального анализатора диалога.
         context_history = list(state.history)[:-1]
@@ -959,6 +981,27 @@ class DialogueEngine:
                 response += " " + random.choice(extra_questions)
 
 
+        memory_callback = None
+        if (
+            intent == "greeting"
+            and not new_facts
+            and not ready_line
+            and not use_follow
+            and not asks_name
+        ):
+            memory_callback = self.conversation_memory.maybe_callback(
+                user_id,
+                peer_id=peer_id,
+                intent=intent,
+            )
+            if memory_callback:
+                response = memory_callback
+                ready_line = True
+                diagnostics.event("conversation_memory", "callback_used", {
+                    "user_id": user_id,
+                    "peer_id": str(peer_id or user_id),
+                })
+
         # Записываем, какой обработчик реально победил в цепочке приоритетов.
         if game_line and not interjection_line and not character_line:
             selected_route = "quiet_games"
@@ -1041,6 +1084,7 @@ class DialogueEngine:
 
         if (
             intent == "greeting"
+            and not memory_callback
             and username
             and not str(username).isdigit()
         ):

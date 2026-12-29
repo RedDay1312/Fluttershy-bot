@@ -499,10 +499,20 @@ class VoiceEngine:
 
         # Не лепим вопрос к каждому сообщению: Флаттершай умеет и просто
         # отреагировать, и дать собеседнику пространство.
+        previous_bot_asked = bool(
+            recent_responses
+            and str(recent_responses[-1]).rstrip().endswith(("?", "؟"))
+        )
+        current_message_is_short = len((text or "").split()) <= 5
+
+        # Сначала дай человеку ответить на предыдущий вопрос. Не превращаем
+        # каждую реплику в цепочку встречных вопросов.
         if (
-            not response.rstrip().endswith(("?", "؟"))
+            "?" not in response
+            and "؟" not in response
+            and not (previous_bot_asked and current_message_is_short)
             and len((text or "").split()) >= 3
-            and intent not in {"farewell", "thanks", "apology", "identity"}
+            and intent not in {"farewell", "thanks", "apology", "identity", "question"}
             and random.random() < 0.30
         ):
             questions = self._topic_question(text)

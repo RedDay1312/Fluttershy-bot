@@ -80,6 +80,29 @@ class FluttershyVoiceTests(unittest.TestCase):
             for opener in REPEAT_OPENERS["greeting"]
         ))
 
+    def test_existing_question_inside_response_does_not_get_a_second_question(self):
+        with patch("core.voice.random.random", return_value=0.0):
+            response = self.engine.enhance(
+                response="Коты такие милые? Мне нравится наблюдать за ними.",
+                text="У меня дома живёт кот.",
+                intent="animal",
+                user_id="one-question",
+            )
+
+        self.assertEqual(response.count("?"), 1)
+
+    def test_short_answer_to_previous_question_is_not_followed_by_another_question(self):
+        with patch("core.voice.random.random", return_value=0.0):
+            response = self.engine.enhance(
+                response="О, это хорошо.",
+                text="Нормально, спасибо.",
+                intent="positive_statement",
+                user_id="one-question-short",
+                recent_responses=["Как прошёл твой день?"],
+            )
+
+        self.assertNotIn("?", response)
+
     def test_existing_strong_animal_response_is_not_repeated(self):
         note = self.engine._contextual_character_note(
             "Кто-то издевается над собакой",
