@@ -28,6 +28,31 @@ class OllamaClientTests(unittest.TestCase):
         self.assertEqual(kwargs["json"]["model"], ollama_client.OLLAMA_MODEL)
         self.assertFalse(kwargs["json"]["stream"])
         self.assertIn("Флаттершай", kwargs["json"]["messages"][0]["content"])
+        self.assertIn("не отвечай встречным вопросом", kwargs["json"]["messages"][0]["content"].lower())
+
+    def test_character_reference_uses_pony_context_and_followups(self):
+        history = [
+            {"name": "Алекс", "text": "Мне нравится Рэйнбоу Дэш", "is_bot": False},
+            {"name": "Флаттершай", "text": "Она очень преданная подруга.", "is_bot": True},
+        ]
+        reference = ollama_client._character_reference(
+            "Почему она так любит соревнования?", history
+        )
+        self.assertIn("Рэйнбоу", reference)
+        self.assertIn("соревн", reference.lower())
+        self.assertIn("фактические заметки", reference)
+
+    def test_generic_tail_question_is_removed(self):
+        self.assertEqual(
+            ollama_client._remove_generic_tail_question(
+                "Рэйнбоу много тренировалась ради своей мечты. А ты любишь соревнования?"
+            ),
+            "Рэйнбоу много тренировалась ради своей мечты.",
+        )
+
+    def test_non_generic_question_is_not_removed(self):
+        answer = "Я не уверена, что правильно поняла. Ты имеешь в виду её поступок или слова?"
+        self.assertEqual(ollama_client._remove_generic_tail_question(answer), answer)
 
     def test_long_model_reply_is_limited_at_sentence_boundary(self):
         source = "Первое предложение. " + ("Очень длинное продолжение " * 40)
