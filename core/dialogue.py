@@ -719,6 +719,43 @@ class DialogueEngine:
                 state, text, priority_response, intent, emotion
             )
 
+        # Долговременные сведения передаются только из правильной области:
+        # личный профиль — в личном диалоге, факты из группы — только в этой группе.
+        remembered_facts = []
+        try:
+            if peer_id is not None and str(peer_id) != str(user_id):
+                stored_facts = memory.get_chat_facts(user_id, peer_id, limit=8)
+            else:
+                stored_facts = memory.get_facts(user_id, limit=8)
+            remembered_facts = [
+                {
+                    "category": str(item.get("category") or ""),
+                    "value": str(item.get("fact") or ""),
+                }
+                for item in stored_facts
+                if str(item.get("fact") or "").strip()
+            ]
+        except Exception as error:
+            diagnostics.event("participant_memory", "read_error", {
+                "error": f"{type(error).__name__}: {error}",
+            })
+
+        combined_facts = []
+        seen_facts = set()
+        for item in list(new_facts or []) + remembered_facts:
+            if not isinstance(item, dict):
+                continue
+            category = str(item.get("category") or "").strip()
+            value = str(item.get("value") or item.get("fact") or "").strip()
+            key = (category.casefold(), value.casefold())
+            if value and key not in seen_facts:
+                combined_facts.append({"category": category, "value": value})
+                seen_facts.add(key)
+        diagnostics.event("participant_memory", "loaded", {
+            "scope": "chat" if peer_id is not None and str(peer_id) != str(user_id) else "private_profile",
+            "facts": len(remembered_facts),
+        })
+
         # Ollama — основной генератор естественных реплик. Локальные команды,
         # явные запросы к памяти и обновление состояния выше остаются штатными.
         # Если сервер недоступен или модель вернула пустой ответ, ниже
@@ -732,7 +769,7 @@ class DialogueEngine:
             chat_history=chat_history or [],
             context_history=state.history,
             reply_to=reply_to,
-            new_facts=new_facts or [],
+            new_facts=combined_facts,
             style=style,
             intent=intent,
             emotion=emotion,
