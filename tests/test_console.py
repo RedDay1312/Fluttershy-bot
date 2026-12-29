@@ -55,12 +55,16 @@ class ConsoleTests(unittest.TestCase):
         self.consider = consider
 
     def run_script(self, commands):
+        def clear_chat(peer_id, user_id):
+            self.chat.clear()
+            self.memory.clear_history(user_id, peer_id=peer_id)
+
         with patch("builtins.input", side_effect=commands):
             run_console(
                 consider_message=self.consider,
                 get_bot_statistics=lambda: {"messages": 4},
                 recent_chat=lambda peer_id, limit=20: self.chat[-limit:],
-                clear_chat=lambda peer_id, user_id: self.chat.clear(),
+                clear_chat=clear_chat,
                 memory=self.memory,
                 bot_name="Флаттершай",
                 max_message_length=3500,
