@@ -199,10 +199,9 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
 
         if command == "/clear":
             try:
-                clear_chat(state["peer_id"])
-                memory.clear_history(state["user_id"], peer_id=state["peer_id"])
+                clear_chat(state["peer_id"], state["user_id"])
                 state["reply_to"] = None
-                print("История текущего тестового чата очищена (общая лента и сообщения SQLite).")
+                print("История и краткосрочный контекст очищены. Долгосрочные факты и настройки пользователя сохранены.")
             except Exception as error:
                 print(f"[CONSOLE ERROR] Не удалось очистить историю: {type(error).__name__}: {error}")
             continue
