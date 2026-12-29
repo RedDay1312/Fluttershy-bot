@@ -25,7 +25,7 @@ PLAY_REQUESTS = (
 )
 
 # Шанс предложить игру самой, когда она и так отвечает. Редко.
-OFFER_CHANCE = 0.035
+OFFER_CHANCE = 0.03
 COOLDOWN_TURNS = 18
 
 QUIET_INTENTS = {
@@ -108,8 +108,7 @@ class QuietGameEngine:
             self._pending.pop(key, None)
             if tokens & answers:
                 return current["yes"]
-            if len(tokens) <= 4:
-                return current["no"]
+            # Короткая реплика не по теме — просто снимаем игру, без «нет»-реплики.
             return None
 
         if emotion == "negative" or intent in {"sadness", "anger", "apology", "help"}:

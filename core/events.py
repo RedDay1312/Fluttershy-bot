@@ -319,8 +319,14 @@ def _pick(lines):
     return random.choice(lines)
 
 
+_ACHIEVEMENT = re.compile(r"сдал|сдала|выиграл|повезло|поздравл|наконец", re.IGNORECASE)
+
+
 def event_reply(text: str) -> str | None:
     """Полная реплика, если событие важнее обычной темы. Иначе None."""
+    # Радость за достижение — не «восклицания» и не событие-упрёк: это обрабатывает повседневное.
+    if _ACHIEVEMENT.search(text or ""):
+        return None
     kind = classify_event(text)
     pools = {
         "hard_swear": HARD_LINES,

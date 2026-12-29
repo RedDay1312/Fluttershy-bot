@@ -40,7 +40,9 @@ class GameTests(unittest.TestCase):
         second = engine.offer("как дела", "g4", "room", "mood", "neutral")
         third = engine.offer("просто сижу", "g4", "room", "unknown", "neutral")
         self.assertIsNotNone(first)
-        self.assertIsNotNone(second)
+        # Короткая реплика не по теме снимает незаконченную загадку без новой загадки:
+        # раньше «нет»-реплика сама была загадкой и выглядела как бред.
+        self.assertIsNone(second)
         self.assertIsNone(third)
 
     def test_dialogue_answers_an_open_riddle(self):

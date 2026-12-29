@@ -27,6 +27,7 @@ from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
 from core.knowledge_base import knowledge_reply
+from core.safety import safety_reply
 from core.live_info import holiday_reply, weather_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
@@ -196,7 +197,7 @@ DIALOGUES = {
     ],
 
     "unknown": [
-        "Ох... Правда?",
+        "Мне важно, что ты это написал. Расскажешь, что случилось?",
         "Хм, я тебя слушаю.",
         "Можешь рассказать немного подробнее?",
         "Ой... Я не совсем поняла, но мне интересно.",
@@ -732,6 +733,7 @@ class DialogueEngine:
             math_line = simple_math_reply(cleaned)
 
         # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
+        safety_line = safety_reply(cleaned)
         status_line = None
         world_line = None
         everyday_line = None
@@ -862,7 +864,7 @@ class DialogueEngine:
                 response += " " + random.choice(extra_questions)
 
 
-        if new_facts:
+        if new_facts and not ready_line:
             note = self.acknowledge(new_facts[0])
 
             if note and note not in response:
@@ -929,6 +931,11 @@ class DialogueEngine:
             aside = event_aside(text)
             if aside and aside not in response:
                 response = f"{response.rstrip()} {aside}".strip()
+
+        # Тяжёлые слова о себе: ответ безопасности важнее всего остального.
+        if safety_line:
+            response = safety_line
+            ready_line = True
 
         if not ready_line:
             response = self.apply_style(response, style)

@@ -23,7 +23,7 @@ _BAD = re.compile(
     r"|держу в голове|нет готового ответа|понимаешь\.{3}|если вопрос про"
     r"|«\s*(такое|этом|это|этого|этим|этой|том|такой|этих)\s*»"
     r"|\b(про|насчёт|насчет)\s+(такое|этом|этих|этого|этим)\b"
-    r"|голубое\.{3}|не буду выдумывать|я обычно тихо сижу"
+    r"|голубое\.{3}|не буду выдумывать|я обычно тихо сижу|любимый поворот"
     r"|непросто с «|тебе непросто с «",
     re.IGNORECASE,
 )
@@ -47,10 +47,35 @@ def _to_number(raw: str) -> Fraction:
     return Fraction(raw.replace(",", "."))
 
 
+_WORD_OPS = [
+    (re.compile(r"\bразделить на\b|\bделить на\b"), "/"),
+    (re.compile(r"\bумножить на\b|\bмножить на\b"), "*"),
+    (re.compile(r"\bплюс\b"), "+"),
+]
+
+
+def _equation_reply(low: str) -> str | None:
+    """x+2=5 → x = 3 (только для простого линейного вида)."""
+    m = re.search(r"x\s*([+-])\s*(\d+)\s*=\s*(\d+)", low)
+    if not m:
+        return None
+    sign, a, b = m.group(1), int(m.group(2)), int(m.group(3))
+    value = b - a if sign == "+" else b + a
+    return f"Получается x = {value}."
+
+
 def simple_math_reply(text: str) -> str | None:
     """Точный ответ на простой пример: «сколько будет 2+2?»."""
 
     low = (text or "").lower()
+
+    equation = _equation_reply(low)
+    if equation:
+        return equation
+
+    for pattern, symbol in _WORD_OPS:
+        low = pattern.sub(symbol, low)
+
     match = _MATH.search(low)
     if not match:
         return None
@@ -83,9 +108,10 @@ def simple_math_reply(text: str) -> str | None:
     else:
         shown = f"{float(result):.4g}".replace(".", ",")
 
-    # Отвечаем только на явный вопрос про сумму или на пример со знаком «=».
-    # Одного «?» мало: «версия 3-2?» не должна давать «Будет один».
-    if not _MATH_ASK.search(low) and "=" not in low:
+    # Отвечаем на явный вопрос, на пример со знаком «=» или на короткий пример
+    # без слов. Одного «?» мало: «версия 3-2?» не должна давать «Будет один».
+    short_example = len(low.split()) <= 3
+    if not _MATH_ASK.search(low) and "=" not in low and not short_example:
         return None
 
     return random.choice([
@@ -94,11 +120,26 @@ def simple_math_reply(text: str) -> str | None:
     ])
 
 
+_STRIP = re.compile(
+    r"\*[^*]{1,60}\*"
+    r"|[^.!?]*тебе нравится (тебя|тебе|ты|меня|себя)\?"
+    r"|[^.!?]*Ой, какие лапочки[^.!?]*[.!?]?"
+    r"|\s+Ой\.\.\.\s*$",
+    re.IGNORECASE,
+)
+
+
 def guard_reply(reply: str, intent: str = "unknown") -> str:
     """Заменяет отговорки и нелепые подстановки на нейтральную реплику."""
 
     if not reply:
         return reply
+
+    # Убираем сценические ремарки и бессмысленные кусочки, остальное оставляем.
+    cleaned = _STRIP.sub("", reply).strip()
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    if cleaned and cleaned != reply:
+        reply = cleaned
 
     if _BAD.search(reply):
         choices = [line for line in _SAFE if line not in _recent_safe] or _SAFE

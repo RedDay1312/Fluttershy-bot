@@ -191,6 +191,10 @@ class VoiceEngine:
         confidence = float((style or {}).get("confidence", 0.35) or 0.35)
         if shyness > 0.72 and confidence < 0.45 and random.random() < 0.045:
             if not response.startswith(("Ой", "Ох", "Эм", "М-м", "Хм")):
+                # Имя в начале («Настя... ») не трогаем: иначе его понижало до «настя...».
+                head = response.split(" ", 1)[0]
+                if head.endswith("...") and head[:1].isupper():
+                    return response
                 response = random.choice(("Н-ну... ", "Эм... ")) + response[:1].lower() + response[1:]
 
         self.recent[key].append(response)
