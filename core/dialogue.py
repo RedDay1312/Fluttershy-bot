@@ -40,6 +40,7 @@ from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
 from core.interjections import interjection_reply
 from core.dialogue_variations import DIALOGUE_VARIATIONS
+from core.ollama_client import generate_ollama_response
 
 
 
@@ -699,6 +700,53 @@ class DialogueEngine:
                 ),
             })
             return self._finish(state, text, memory_request, intent, emotion)
+
+        # Эти ответы требуют точных данных или приоритетной обработки и не
+        # должны заменяться свободной генерацией языковой модели.
+        priority_response = _diagnostic_call(
+            "safety_filter", safety_reply, cleaned
+        )
+        if not priority_response:
+            priority_response = _diagnostic_call(
+                "weather_reply", weather_reply, cleaned
+            )
+        if not priority_response:
+            priority_response = _diagnostic_call(
+                "holiday_reply", holiday_reply, cleaned
+            )
+        if priority_response:
+            return self._finish(
+                state, text, priority_response, intent, emotion
+            )
+
+        # Ollama — основной генератор естественных реплик. Локальные команды,
+        # явные запросы к памяти и обновление состояния выше остаются штатными.
+        # Если сервер недоступен или модель вернула пустой ответ, используется
+        # прежний диалоговый движок как резервный вариант.
+        ollama_response = _diagnostic_call(
+            "ollama_generation",
+            generate_ollama_response,
+            text=text,
+            username=username,
+            peer_id=peer_id,
+            chat_history=chat_history or [],
+            context_history=state.history,
+            reply_to=reply_to,
+            new_facts=new_facts or [],
+            style=style,
+            intent=intent,
+            emotion=emotion,
+            matched=lambda value: bool(value and str(value).strip()),
+        )
+        if ollama_response:
+            diagnostics.event("dialogue_router", "selected", {
+                "route": "ollama",
+                "intent": intent,
+                "emotion": emotion,
+            })
+            return self._finish(
+                state, text, str(ollama_response).strip(), intent, emotion
+            )
 
         # Цитата из сообщения, на которое ответили, становится явным
         # контекстом для локального анализатора диалога.

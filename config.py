@@ -111,3 +111,17 @@ FUZZY_MATCH_THRESHOLD = 0.84
 
 # Максимальная длина сообщения
 MAX_MESSAGE_LENGTH = 3500
+
+# ==========================================
+# ЛОКАЛЬНАЯ МОДЕЛЬ OLLAMA
+# ==========================================
+# Ollama должна быть запущена на этой машине. Модель можно заменить
+# переменными окружения OLLAMA_MODEL и OLLAMA_HOST.
+OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").strip().lower() not in {
+    "0", "false", "no", "off"
+}
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434").strip().rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b").strip()
+OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "90"))
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.78"))
+OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "220"))
