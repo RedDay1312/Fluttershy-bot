@@ -89,8 +89,8 @@ Ollama обычно запускается в фоне после установ
 $env:OLLAMA_MODEL = "qwen2.5:7b"
 $env:OLLAMA_HOST = "http://127.0.0.1:11434"
 $env:OLLAMA_TIMEOUT = "90"
-$env:OLLAMA_TEMPERATURE = "0.78"
-$env:OLLAMA_NUM_PREDICT = "220"
+$env:OLLAMA_TEMPERATURE = "0.85"
+$env:OLLAMA_NUM_PREDICT = "100"
 python bot.py
 ```
 
