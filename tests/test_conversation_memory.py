@@ -136,8 +136,9 @@ class ConversationMemoryTests(unittest.TestCase):
         with patch("core.conversation_memory.time.time", return_value=now):
             reply = self.engine.maybe_callback("user-7", "user-7", intent="greeting")
 
-        self.assertIn("Как всё прошло?", reply)
+        self.assertIn("Удалось уже продвинуться", reply)
         self.assertIn("закончить проект", reply)
+        self.assertNotIn("собирался собирался", reply)
 
     def test_only_greetings_can_trigger_callbacks(self):
         with patch("core.conversation_memory.time.time", return_value=1_900_000_000.0):
