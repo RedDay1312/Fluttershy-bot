@@ -8,6 +8,7 @@ existing deterministic dialogue engine.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import httpx
@@ -23,6 +24,7 @@ from config import (
 from core.diagnostics import diagnostics
 
 logger = logging.getLogger(__name__)
+_last_unavailable_log = 0.0
 
 SYSTEM_PROMPT = """Ты — Флаттершай (Fluttershy) из мультсериала «Дружба — это чудо».
 Ты не комментируешь роль и не описываешь себя как языковую модель, программу
@@ -194,13 +196,17 @@ def generate_ollama_response(
         })
         return answer[:3500]
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as error:
+        global _last_unavailable_log
         diagnostics.event("ollama", "unavailable", {
             "model": OLLAMA_MODEL,
             "error": f"{type(error).__name__}: {error}"[:300],
         })
-        logger.warning(
-            "Ollama недоступна (%s): %s. Используется резервный диалоговый движок.",
-            OLLAMA_MODEL,
-            error,
-        )
+        now = time.monotonic()
+        if now - _last_unavailable_log >= 60:
+            logger.warning(
+                "Ollama недоступна (%s): %s. Используется резервный диалоговый движок.",
+                OLLAMA_MODEL,
+                error,
+            )
+            _last_unavailable_log = now
         return None
