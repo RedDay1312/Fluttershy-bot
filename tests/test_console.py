@@ -60,7 +60,7 @@ class ConsoleTests(unittest.TestCase):
                 consider_message=self.consider,
                 get_bot_statistics=lambda: {"messages": 4},
                 recent_chat=lambda peer_id, limit=20: self.chat[-limit:],
-                clear_chat=lambda peer_id: self.chat.clear(),
+                clear_chat=lambda peer_id, user_id: self.chat.clear(),
                 memory=self.memory,
                 bot_name="Флаттершай",
                 max_message_length=3500,
