@@ -81,12 +81,14 @@ class ConsoleTests(unittest.TestCase):
         self.assertFalse(self.calls[0]["addressed_extra"])
 
     def test_reply_command_marks_next_message_as_reply_to_bot(self):
-        self.run_script(["/mode group", "/reply Ты любишь животных?", "А каких?", "/quit"])
+        self.run_script(["/mode group", "/reply Ты любишь животных?", "А каких?", "И ещё вопрос", "/quit"])
         self.assertTrue(self.calls[0]["addressed_extra"])
         self.assertEqual(self.calls[0]["reply_to"], {
             "text": "Ты любишь животных?",
             "from_bot": True,
         })
+        self.assertFalse(self.calls[1]["addressed_extra"])
+        self.assertIsNone(self.calls[1]["reply_to"])
 
     def test_user_peer_and_name_can_be_changed(self):
         self.run_script([
