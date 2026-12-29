@@ -696,6 +696,12 @@ def run_vk():
     except ImportError:
         from vkbottle import Bot, Message
 
+    # Generated VKBottle response models can retain unresolved Pydantic
+    # forward references. Rebuild them before the first VK API request.
+    from core.vkbottle_compat import rebuild_message_send_response_models
+
+    rebuild_message_send_response_models()
+
     # VKBottle uses Loguru and emits every empty Long Poll response at DEBUG.
     # Keep warnings/errors, but hide transport and dispatcher internals.
     try:

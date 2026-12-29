@@ -1,4 +1,6 @@
 vkbottle==4.11.0
+# Compatible generated response schema for VKBottle 4.11.0.
+vkbottle-types==5.199.99.22
 pymorphy3==2.0.2
 pymorphy3-dicts-ru
 dateparser==1.5.1
