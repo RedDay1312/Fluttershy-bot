@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import httpx
+
 from core import ollama_client
 
 
@@ -34,7 +36,7 @@ class OllamaClientTests(unittest.TestCase):
         post.assert_not_called()
 
     @patch.object(ollama_client, "OLLAMA_ENABLED", True)
-    @patch.object(ollama_client, "httpx.post", side_effect=ollama_client.httpx.ConnectError("offline"))
+    @patch.object(ollama_client.httpx, "post", side_effect=httpx.ConnectError("offline"))
     def test_connection_error_returns_none_for_legacy_fallback(self, post):
         self.assertIsNone(ollama_client.generate_ollama_response(text="Привет"))
         post.assert_called_once()
