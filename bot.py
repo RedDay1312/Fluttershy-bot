@@ -33,6 +33,7 @@ from core.reactions import reaction_engine
 from core.chat_log import record as record_chat, recent as recent_chat
 from core.proactive import ProactiveEngine
 from core.vk_utils import is_own_community_message
+from core.console import run_console as run_interactive_console
 
 
 def log(message):
@@ -548,40 +549,16 @@ def get_bot_statistics():
 
 
 def run_console():
-    log("Консоль без ВК. /stats — состояние, /quit — выход.")
-    user_id = "console"
-    peer_id = "console"
-    username = "друг"
-
-    while True:
-        try:
-            text = input("> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-
-        if text in ("/quit", "/exit", "выход"):
-            break
-
-        if text == "/stats":
-            print(get_bot_statistics())
-            continue
-
-        if not text:
-            continue
-
-        response, _decision = consider_message(
-            text,
-            user_id,
-            peer_id,
-            username,
-            private=True,
-        )
-
-        if response:
-            print(f"{BOT_NAME}: {response}")
-        else:
-            print(f"{BOT_NAME}: ...")
+    """Запускает интерактивный локальный стенд без подключения к VK."""
+    return run_interactive_console(
+        consider_message=consider_message,
+        get_bot_statistics=get_bot_statistics,
+        recent_chat=recent_chat,
+        clear_chat=__import__("core.chat_log", fromlist=["clear"]).clear,
+        memory=memory,
+        bot_name=BOT_NAME,
+        max_message_length=MAX_MESSAGE_LENGTH,
+    )
 
 
 def token_is_missing(token: str) -> bool:
