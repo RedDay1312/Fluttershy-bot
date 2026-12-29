@@ -572,7 +572,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     diagnostics.event("output", "ready", {"length": len(response), "truncated": len(response) >= MAX_MESSAGE_LENGTH}, trace_id)
     log(f"{BOT_NAME}: {response[:120]}")
     trace(f"цепочка завершена за {(time.perf_counter() - started_at):.3f}s; intent={decision.intent}; reason={decision.reason}")
-    diagnostics.finish(trace_id, "replied", {"intent": decision.intent, "reason": decision.reason, "response_length": len(response)})
+    diagnostics.finish(trace_id, "response_ready", {"intent": decision.intent, "reason": decision.reason, "response_length": len(response)})
 
     return response, decision
 
@@ -864,6 +864,7 @@ def run_vk():
             log(f"Критическая ошибка обработки сообщения: {type(error).__name__}: {error}")
             if os.getenv("FLUTTERSHY_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}:
                 trace(traceback.format_exc())
+            diagnostics.finish_current("error", {"error": f"{type(error).__name__}: {error}"})
 
     async def proactive_loop():
         """Начинает редкие разговоры в группах после длительной тишины."""
