@@ -13,16 +13,23 @@ _PIN_RE = re.compile(
     re.IGNORECASE,
 )
 
+_MEMORY_QUESTION_EXACT = {
+    "что ты помнишь",
+    "что ты запомнила",
+    "что ты запомнил",
+    "что я тебе рассказывал",
+    "что я тебе рассказывала",
+}
+
 _MEMORY_QUESTION_MARKERS = (
     "что ты помнишь обо мне",
+    "что ты помнишь про меня",
     "что ты обо мне помнишь",
     "что ты запомнила обо мне",
     "что ты запомнил обо мне",
-    "что я тебе рассказывал",
-    "что я тебе рассказывала",
+    "что я тебе рассказывал обо мне",
     "что ты знаешь обо мне",
     "что у тебя записано обо мне",
-    "что ты помнишь",
 )
 
 _CALLBACK_COOLDOWN = 18 * 60 * 60
@@ -58,7 +65,10 @@ class ConversationMemory:
     @staticmethod
     def _is_memory_question(text: str) -> bool:
         normalized = _normalize(text)
-        return any(marker in normalized for marker in _MEMORY_QUESTION_MARKERS)
+        return (
+            normalized in _MEMORY_QUESTION_EXACT
+            or any(marker in normalized for marker in _MEMORY_QUESTION_MARKERS)
+        )
 
     def handle_request(self, text: str, user_id, peer_id=None) -> str | None:
         """Handle explicit save/recall requests. Personal summaries stay private."""

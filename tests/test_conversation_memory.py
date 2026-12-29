@@ -76,6 +76,11 @@ class ConversationMemoryTests(unittest.TestCase):
         self.assertIn("Барсик", reply)
         self.assertIn("новому проекту", reply)
 
+    def test_memory_query_does_not_capture_questions_about_other_subjects(self):
+        self.assertFalse(ConversationMemory._is_memory_question("Ты помнишь эту сцену?"))
+        self.assertFalse(ConversationMemory._is_memory_question("Что ты помнишь про Эквестрию?"))
+        self.assertTrue(ConversationMemory._is_memory_question("Что ты помнишь?"))
+
     def test_memory_summary_does_not_expose_personal_details_in_group(self):
         reply = self.engine.handle_request(
             "Что ты помнишь обо мне?",
