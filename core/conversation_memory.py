@@ -82,7 +82,7 @@ class ConversationMemory:
                     "Я помню некоторые личные детали, но не хочу перечислять их "
                     "в общей беседе. Спроси меня об этом в личных сообщениях."
                 )
-            return self.summary(user_id)
+            return self.summary(user_id, peer_id=peer_id)
 
         return None
 
@@ -98,10 +98,18 @@ class ConversationMemory:
             existing = []
 
         normalized = _normalize(description)
+        current_scope = str(peer_id) if peer_id is not None else None
+        is_private = peer_id is None or str(peer_id) == str(user_id)
         for event in existing:
             metadata = event.get("metadata") or {}
+            event_scope = metadata.get("peer_id")
+            same_scope = (
+                str(event_scope) == current_scope
+                or (event_scope is None and is_private)
+            )
             if (
-                metadata.get("kind") == "pinned_memory"
+                same_scope
+                and metadata.get("kind") == "pinned_memory"
                 and _normalize(event.get("description", "")) == normalized
             ):
                 return "Это у меня уже записано. Не волнуйся, я не потеряла эту деталь."
@@ -118,8 +126,8 @@ class ConversationMemory:
         )
         return f"Хорошо, я постараюсь это не забыть: «{description}»."
 
-    def summary(self, user_id) -> str:
-        """Return a short, conversational summary rather than dumping stored records."""
+    def summary(self, user_id, peer_id=None) -> str:
+        """Summarize global profile facts plus memories scoped to this private chat."""
         try:
             facts = self.store.get_facts(user_id, limit=24)
         except Exception:
@@ -157,9 +165,16 @@ class ConversationMemory:
             if len(details) >= 3:
                 break
 
+        current_scope = str(peer_id) if peer_id is not None else str(user_id)
         pinned = [
             event for event in events
-            if (event.get("metadata") or {}).get("kind") == "pinned_memory"
+            if (
+                (event.get("metadata") or {}).get("kind") == "pinned_memory"
+                and (
+                    str((event.get("metadata") or {}).get("peer_id")) == current_scope
+                    or (event.get("metadata") or {}).get("peer_id") is None
+                )
+            )
         ]
         for event in pinned[:2]:
             value = str(event.get("description") or "").strip()
@@ -217,6 +232,9 @@ class ConversationMemory:
         for event in events:
             metadata = event.get("metadata") or {}
             if metadata.get("kind") != "pinned_memory":
+                continue
+            event_scope = metadata.get("peer_id")
+            if event_scope is not None and str(event_scope) != peer_key:
                 continue
             created_at = float(event.get("created_at", 0.0) or 0.0)
             event_id = str(event.get("id", ""))
