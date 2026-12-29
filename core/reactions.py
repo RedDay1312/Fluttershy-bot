@@ -128,6 +128,7 @@ class ReactionEngine:
     # ==========================================
 
     def detect_intent(self, text):
+        started = time.perf_counter()
         try:
             result = classify_intent(text)
 
@@ -149,9 +150,18 @@ class ReactionEngine:
             except (TypeError, ValueError):
                 confidence = 0.0
 
+            diagnostics.event("reaction_intent_classifier", "classified", {
+                "intent": intent.lower(),
+                "confidence": confidence,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            })
             return intent.lower(), confidence
 
         except Exception as error:
+            diagnostics.event("reaction_intent_classifier", "error", {
+                "error": f"{type(error).__name__}: {error}",
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            })
             print(f"[REACTIONS] Ошибка определения намерения: {error}")
             return "unknown", 0.0
 
@@ -160,6 +170,7 @@ class ReactionEngine:
     # ==========================================
 
     def detect_emotion(self, text):
+        started = time.perf_counter()
         try:
             result = analyze_sentiment(text)
 
@@ -184,14 +195,23 @@ class ReactionEngine:
             emotion = str(emotion).lower()
 
             if emotion in ("positive", "pos", "позитивная"):
-                return "positive"
+                normalized_emotion = "positive"
+            elif emotion in ("negative", "neg", "негативная"):
+                normalized_emotion = "negative"
+            else:
+                normalized_emotion = "neutral"
 
-            if emotion in ("negative", "neg", "негативная"):
-                return "negative"
-
-            return "neutral"
+            diagnostics.event("reaction_emotion_classifier", "classified", {
+                "emotion": normalized_emotion,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            })
+            return normalized_emotion
 
         except Exception as error:
+            diagnostics.event("reaction_emotion_classifier", "error", {
+                "error": f"{type(error).__name__}: {error}",
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            })
             print(f"[REACTIONS] Ошибка анализа эмоций: {error}")
             return "neutral"
 
