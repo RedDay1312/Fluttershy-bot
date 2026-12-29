@@ -1,8 +1,8 @@
 """Ollama-backed natural dialogue generation for Fluttershy.
 
 The client uses Ollama's local /api/chat endpoint. It intentionally has no
-cloud/API-key fallback: when Ollama is unavailable, the caller can use the
-template-based dialogue engine.
+cloud/API-key fallback: when Ollama is unavailable, the dialogue router skips the reply instead of
+falling back to canned dialogue.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def _limit_answer(value: str, max_chars: int = _MAX_REPLY_CHARS) -> str:
         return answer
 
     prefix = answer[:max_chars]
-    boundaries = list(re.finditer(r"[.!?](?:[»”\"']*)?(?=\\s|$)", prefix))
+    boundaries = list(re.finditer(r"[.!?](?:[»”\"']*)?(?=\s|$)", prefix))
     if boundaries:
         return answer[:boundaries[-1].end()].strip()
 
