@@ -28,6 +28,7 @@ from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
 from core.knowledge_base import knowledge_reply
 from core.safety import safety_reply
+from core.direct_answers import direct_reply
 from core.reply_guard import tidy_punctuation
 from core.live_info import holiday_reply, weather_reply
 from core.liveliness import liveliness_reply
@@ -735,6 +736,7 @@ class DialogueEngine:
 
         # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
         safety_line = safety_reply(cleaned)
+        direct_line = direct_reply(cleaned) if not safety_line else None
         status_line = None
         world_line = None
         everyday_line = None
@@ -937,6 +939,9 @@ class DialogueEngine:
         # Тяжёлые слова о себе: ответ безопасности важнее всего остального.
         if safety_line:
             response = safety_line
+            ready_line = True
+        elif direct_line:
+            response = direct_line
             ready_line = True
 
         if not ready_line:
