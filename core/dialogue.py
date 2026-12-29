@@ -701,6 +701,24 @@ class DialogueEngine:
             })
             return self._finish(state, text, memory_request, intent, emotion)
 
+        # Эти ответы требуют точных данных или приоритетной обработки и не
+        # должны заменяться свободной генерацией языковой модели.
+        priority_response = _diagnostic_call(
+            "safety_filter", safety_reply, cleaned
+        )
+        if not priority_response:
+            priority_response = _diagnostic_call(
+                "weather_reply", weather_reply, cleaned
+            )
+        if not priority_response:
+            priority_response = _diagnostic_call(
+                "holiday_reply", holiday_reply, cleaned
+            )
+        if priority_response:
+            return self._finish(
+                state, text, priority_response, intent, emotion
+            )
+
         # Ollama — основной генератор естественных реплик. Локальные команды,
         # явные запросы к памяти и обновление состояния выше остаются штатными.
         # Если сервер недоступен или модель вернула пустой ответ, используется
