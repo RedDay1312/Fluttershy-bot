@@ -2,12 +2,13 @@
 
 The client uses Ollama's local /api/chat endpoint. It intentionally has no
 cloud/API-key fallback: when Ollama is unavailable, the caller can use the
-existing deterministic dialogue engine.
+template-based dialogue engine.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any
 
@@ -67,7 +68,7 @@ _MAX_REPLY_CHARS = 420
 
 def _limit_answer(value: str, max_chars: int = _MAX_REPLY_CHARS) -> str:
     """Keep generated chat replies compact without cutting a sentence mid-word."""
-    answer = re.sub(r"\\s+", " ", str(value or "")).strip()
+    answer = re.sub(r"\s+", " ", str(value or "")).strip()
     if len(answer) <= max_chars:
         return answer
 
@@ -134,7 +135,7 @@ def generate_ollama_response(
     intent: str = "unknown",
     emotion: str = "neutral",
 ) -> str | None:
-    """Generate one character-consistent reply; return None to trigger fallback."""
+    """Generate one character-consistent reply; return None when the local model is unavailable."""
     if not OLLAMA_ENABLED or not OLLAMA_MODEL:
         return None
 
