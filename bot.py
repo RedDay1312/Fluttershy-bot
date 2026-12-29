@@ -34,6 +34,7 @@ from core.chat_log import record as record_chat, recent as recent_chat, clear as
 from core.proactive import ProactiveEngine
 from core.vk_utils import is_own_community_message
 from core.console import run_console as run_interactive_console
+from core.diagnostics import diagnostics
 import traceback
 
 
@@ -42,7 +43,8 @@ def log(message):
 
 
 def trace(message):
-    """Подробная трассировка выключена по умолчанию; включается через FLUTTERSHY_DEBUG=1."""
+    """Сохраняет диагностическое событие; печатает его только в подробном режиме."""
+    diagnostics.log(message)
     enabled = os.getenv("FLUTTERSHY_DEBUG", "").strip().lower()
     if enabled in {"1", "true", "yes", "on"}:
         log(f"[DEBUG] {message}")
@@ -256,6 +258,7 @@ def save_action_exchange(
 ):
     """Сохраняет обычную !команду или RP-действие как полноценный ход диалога."""
     record_chat(peer_id, username, user_text)
+    diagnostics.event("memory", "user_message_saved", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
     save_user_message(
         user_id,
         peer_id,
@@ -438,10 +441,13 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     """
 
     started_at = time.perf_counter()
+    trace_id = diagnostics.begin(text, user_id=user_id, peer_id=peer_id, username=username)
+    diagnostics.event("input", "normalized", {"private": bool(private), "direct_address": bool(addressed_extra), "reply_to": bool(reply_to)}, trace_id)
 
     # Видим всю беседу, а не только свою пару «пользователь—бот».
     record_chat(peer_id, username, text)
     chat_history = recent_chat(peer_id, limit=12)
+    diagnostics.event("chat_history", "loaded", {"messages": len(chat_history), "reply_to": bool(reply_to)}, trace_id)
     trace(f"контекст: peer={peer_id} сообщений_в_ленте={len(chat_history)} reply_to={bool(reply_to)}")
 
     decision = reaction_engine.evaluate(
@@ -453,6 +459,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         chat_history=chat_history,
     )
 
+    diagnostics.event("reaction_engine", "reply" if decision.should_reply else "ignore", {"reason": decision.reason, "intent": decision.intent, "emotion": decision.emotion, "priority": decision.priority, "delay": decision.delay}, trace_id)
     trace(
         f"решение peer={peer_id} user={username!r} "
         f"should={decision.should_reply} reason={decision.reason} "
@@ -461,6 +468,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     facts = learn_from_user_message(text, user_id, username)
+    diagnostics.event("learning", "facts_found" if facts else "no_facts", {"facts_count": len(facts), "categories": sorted({str(item.get("category", "unknown")) for item in facts if isinstance(item, dict)})}, trace_id)
     trace(f"память/обучение: user={user_id} новых_фактов={len(facts)}")
 
     save_user_message(
@@ -480,7 +488,10 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
             emotion=decision.emotion,
         )
     except Exception as error:
+        diagnostics.event("personality", "error", {"error": f"{type(error).__name__}: {error}"}, trace_id)
         log(f"Ошибка характера: {error}")
+    else:
+        diagnostics.event("personality", "updated", {"user_id": str(user_id)}, trace_id)
 
     add_user_context(
         peer_id,
@@ -491,12 +502,15 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     if not decision.should_reply:
+        diagnostics.finish(trace_id, "ignored", {"reason": decision.reason})
         return None, decision
 
     try:
         style = personality_engine.get_response_style(user_id)
-    except Exception:
+    except Exception as error:
         style = None
+        diagnostics.event("personality_style", "error", {"error": f"{type(error).__name__}: {error}"}, trace_id)
+    diagnostics.event("personality_style", "loaded" if style else "default", {"available": bool(style)}, trace_id)
 
     generation_started = time.perf_counter()
     response = generate_response(
@@ -512,10 +526,12 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     generation_ms = (time.perf_counter() - generation_started) * 1000
+    diagnostics.event("dialogue_engine", "generated" if response and str(response).strip() else "empty", {"duration_ms": round(generation_ms, 2), "interjection_mode": decision.reason == "group_interjection"}, trace_id)
     trace(f"генерация: {generation_ms:.1f} ms; ответ_получен={bool(response and str(response).strip())}")
 
     if not response or not str(response).strip():
         trace(f"цепочка завершена без ответа за {(time.perf_counter() - started_at):.3f}s")
+        diagnostics.finish(trace_id, "empty_response", {"reason": decision.reason})
         return None, decision
 
     response = str(response).strip()
@@ -541,8 +557,10 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         decision.emotion,
     )
 
+    diagnostics.event("output", "ready", {"length": len(response), "truncated": len(response) >= MAX_MESSAGE_LENGTH}, trace_id)
     log(f"{BOT_NAME}: {response[:120]}")
     trace(f"цепочка завершена за {(time.perf_counter() - started_at):.3f}s; intent={decision.intent}; reason={decision.reason}")
+    diagnostics.finish(trace_id, "replied", {"intent": decision.intent, "reason": decision.reason, "response_length": len(response)})
 
     return response, decision
 
@@ -554,6 +572,7 @@ def get_bot_statistics():
             "personality": personality_engine.get_debug_info(),
             "database": memory.get_statistics(),
             "context": context_engine.get_statistics(),
+            "diagnostics": {"stored_traces": len(diagnostics.latest(50)), "latest": diagnostics.latest(1)},
         }
     except Exception as error:
         log(f"Ошибка получения статистики: {error}")
@@ -583,6 +602,7 @@ def run_console():
         memory=memory,
         bot_name=BOT_NAME,
         max_message_length=MAX_MESSAGE_LENGTH,
+        diagnostics=diagnostics,
     )
 
 
