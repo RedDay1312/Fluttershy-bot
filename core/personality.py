@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import time
 import threading
@@ -58,9 +59,11 @@ class PersonalityEngine:
     """
 
     RELATIONSHIP_KEY = "fluttershy_relationship"
+    MOOD_STATE_KEY = "fluttershy_global_mood"
 
-    def __init__(self):
+    def __init__(self, memory_store=None):
         self.lock = threading.RLock()
+        self.memory_store = memory_store if memory_store is not None else memory
 
         self.base = {
             "shyness": PERSONALITY.get("shyness", 0.75),
@@ -83,8 +86,13 @@ class PersonalityEngine:
 
         self.relationships = {}
 
-        self.last_update = time.time()
-        self.last_global_interaction = time.time()
+        now = time.time()
+        self.last_update = now
+        self.last_global_interaction = now
+        self._load_global_mood()
+        with self.lock:
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
 
     # ==========================================
     # ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
@@ -120,12 +128,93 @@ class PersonalityEngine:
         return self.relationships[user_id]
 
     # ==========================================
+    # ГЛОБАЛЬНОЕ НАСТРОЕНИЕ
+    # ==========================================
+
+    def _load_global_mood(self):
+        try:
+            saved = self.memory_store.get_system_state(self.MOOD_STATE_KEY, {})
+            if not isinstance(saved, dict):
+                return
+            values = saved.get("mood")
+            if isinstance(values, dict):
+                for key in self.mood:
+                    if key in values:
+                        try:
+                            self.mood[key] = self.clamp(values[key])
+                        except (TypeError, ValueError):
+                            continue
+            self.last_update = float(saved.get("last_update", self.last_update))
+            self.last_global_interaction = float(
+                saved.get("last_global_interaction", self.last_global_interaction)
+            )
+        except Exception as error:
+            print(f"[PERSONALITY] Ошибка загрузки настроения: {error}")
+
+    def _save_global_mood(self):
+        try:
+            self.memory_store.set_system_state(self.MOOD_STATE_KEY, {
+                "mood": dict(self.mood),
+                "last_update": self.last_update,
+                "last_global_interaction": self.last_global_interaction,
+            })
+        except Exception as error:
+            print(f"[PERSONALITY] Ошибка сохранения настроения: {error}")
+
+    def _decay_locked(self, now):
+        """Плавно возвращает эмоции к норме с учётом времени офлайн."""
+        elapsed = max(0.0, float(now) - self.last_update)
+        if elapsed < 1.0:
+            return False
+        hours = min(elapsed / 3600.0, 24.0 * 7.0)
+
+        def relax(value, target, rate):
+            return target + (value - target) * math.exp(-rate * hours)
+
+        self.mood["happiness"] = relax(self.mood["happiness"], 0.55, 0.16)
+        self.mood["calmness"] = relax(self.mood["calmness"], 0.75, 0.14)
+        self.mood["anxiety"] = relax(self.mood["anxiety"], 0.20, 0.20)
+        self.mood["energy"] = relax(self.mood["energy"], 0.75, 0.18)
+        self.mood["confidence"] = relax(
+            self.mood["confidence"], self.base["confidence"], 0.10
+        )
+
+        idle_seconds = max(0.0, float(now) - self.last_global_interaction)
+        if idle_seconds > 1800:
+            idle_hours = min((idle_seconds - 1800) / 3600.0, 24.0 * 7.0)
+            self.mood["loneliness"] = 1.0 - (
+                1.0 - self.mood["loneliness"]
+            ) * math.exp(-0.025 * idle_hours)
+        else:
+            self.mood["loneliness"] = relax(self.mood["loneliness"], 0.15, 0.08)
+
+        self.last_update = float(now)
+        return True
+
+    def _mood_state_locked(self):
+        happiness = self.mood["happiness"]
+        anxiety = self.mood["anxiety"]
+        energy = self.mood["energy"]
+        loneliness = self.mood["loneliness"]
+        if anxiety >= 0.62:
+            return "anxious"
+        if energy <= 0.28:
+            return "tired"
+        if happiness >= 0.70 and anxiety < 0.45 and energy > 0.38:
+            return "bright"
+        if loneliness >= 0.68:
+            return "lonely"
+        if happiness <= 0.34:
+            return "sad"
+        return "calm"
+
+    # ==========================================
     # СОХРАНЕНИЕ ОТНОШЕНИЙ
     # ==========================================
 
     def load_relationship(self, user_id):
         try:
-            raw = memory.get_preference(
+            raw = self.memory_store.get_preference(
                 user_id,
                 self.RELATIONSHIP_KEY,
             )
@@ -156,7 +245,7 @@ class PersonalityEngine:
 
             # Передаём dict: memory.set_preference сам сериализует в JSON.
             # Раньше вызывали json.dumps здесь → в БД лежала строка в кавычках.
-            memory.set_preference(
+            self.memory_store.set_preference(
                 user_id,
                 self.RELATIONSHIP_KEY,
                 state.to_dict(),
@@ -170,43 +259,46 @@ class PersonalityEngine:
     # ==========================================
 
     def update_mood(self, emotion=None, intent=None):
-        """
-        Изменяет общее настроение персонажа.
-        emotion — результат анализа тональности.
-        intent — название распознанного намерения.
-        """
-
+        """Обновляет общее настроение по эмоции и смыслу входящего сообщения."""
         with self.lock:
-            if emotion in ("positive", "pos"):
-                self.change(self.mood, "happiness", 0.035)
-                self.change(self.mood, "anxiety", -0.025)
-                self.change(self.mood, "calmness", 0.015)
+            now = time.time()
+            self._decay_locked(now)
 
+            if emotion in ("positive", "pos"):
+                self.change(self.mood, "happiness", 0.025)
+                self.change(self.mood, "anxiety", -0.020)
+                self.change(self.mood, "calmness", 0.018)
             elif emotion in ("negative", "neg"):
                 self.change(self.mood, "happiness", -0.025)
                 self.change(self.mood, "anxiety", 0.035)
-                self.change(self.mood, "calmness", -0.015)
+                self.change(self.mood, "calmness", -0.025)
 
             if intent == "compliment":
-                self.change(self.mood, "happiness", 0.06)
-                self.change(self.mood, "confidence", 0.025)
-                self.change(self.mood, "anxiety", -0.035)
-
+                self.change(self.mood, "happiness", 0.070)
+                self.change(self.mood, "confidence", 0.035)
+                self.change(self.mood, "anxiety", -0.040)
             elif intent == "thanks":
                 self.change(self.mood, "happiness", 0.025)
-
+                self.change(self.mood, "calmness", 0.010)
             elif intent == "anger":
-                self.change(self.mood, "anxiety", 0.045)
-                self.change(self.mood, "calmness", -0.04)
-
+                self.change(self.mood, "anxiety", 0.050)
+                self.change(self.mood, "calmness", -0.040)
             elif intent == "sadness":
-                self.change(self.mood, "happiness", -0.015)
-                self.change(self.mood, "anxiety", 0.02)
-
+                self.change(self.mood, "happiness", -0.025)
+                self.change(self.mood, "anxiety", 0.025)
+                self.change(self.mood, "calmness", -0.015)
             elif intent == "joke":
-                self.change(self.mood, "happiness", 0.025)
+                self.change(self.mood, "happiness", 0.040)
+                self.change(self.mood, "calmness", 0.012)
+            elif intent == "greeting":
+                self.change(self.mood, "loneliness", -0.006)
+            elif intent == "apology":
+                self.change(self.mood, "calmness", 0.015)
+                self.change(self.mood, "anxiety", -0.010)
 
-            self.last_global_interaction = time.time()
+            self.last_global_interaction = now
+            self.last_update = now
+            self._save_global_mood()
 
     # ==========================================
     # ОТНОШЕНИЕ К ПОЛЬЗОВАТЕЛЮ
@@ -281,61 +373,19 @@ class PersonalityEngine:
         self.update_relationship(user_id, intent, emotion)
 
         with self.lock:
-            self.change(self.mood, "energy", -0.002)
-            self.change(self.mood, "loneliness", -0.008)
+            self.change(self.mood, "energy", -0.0015)
+            self.change(self.mood, "loneliness", -0.012)
+            self._save_global_mood()
 
     # ==========================================
     # ЕСТЕСТВЕННОЕ ИЗМЕНЕНИЕ СОСТОЯНИЯ
     # ==========================================
 
     def decay(self):
-        """
-        Постепенно возвращает эмоции к базовому состоянию.
-        Вызывается периодически, а не при каждом сообщении.
-        """
-
+        """Обновляет состояние с учётом прошедшего времени."""
         with self.lock:
-            now = time.time()
-            elapsed = max(0, now - self.last_update)
-
-            # Не более одного часа за одно обновление
-            elapsed = min(elapsed, 3600)
-            factor = elapsed / 3600
-
-            def approach(value, target, speed):
-                return value + (target - value) * min(1.0, speed * factor)
-
-            self.mood["happiness"] = approach(
-                self.mood["happiness"], 0.55, 0.12
-            )
-
-            self.mood["calmness"] = approach(
-                self.mood["calmness"], 0.75, 0.10
-            )
-
-            self.mood["anxiety"] = approach(
-                self.mood["anxiety"], 0.20, 0.16
-            )
-
-            self.mood["energy"] = approach(
-                self.mood["energy"], 0.75, 0.08
-            )
-
-            self.mood["loneliness"] = approach(
-                self.mood["loneliness"], 0.15, 0.06
-            )
-
-            self.mood["confidence"] = approach(
-                self.mood["confidence"],
-                self.base["confidence"],
-                0.08,
-            )
-
-            # Без общения одиночество постепенно увеличивается
-            if now - self.last_global_interaction > 1800:
-                self.change(self.mood, "loneliness", 0.01 * factor)
-
-            self.last_update = now
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
 
     # ==========================================
     # СТИЛЬ ОБЩЕНИЯ
@@ -343,30 +393,32 @@ class PersonalityEngine:
 
     def get_response_style(self, user_id):
         with self.lock:
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
             relation = self.get_relationship_object(user_id)
 
             shyness = self.clamp(
                 self.base["shyness"]
-                + self.mood["anxiety"] * 0.25
+                + self.mood["anxiety"] * 0.24
+                + (1.0 - self.mood["calmness"]) * 0.08
                 - relation.comfort * 0.30
                 - relation.trust * 0.10
             )
-
             confidence = self.clamp(
                 self.mood["confidence"]
                 + relation.trust * 0.20
                 - relation.fear * 0.15
             )
-
             warmth = self.clamp(
-                self.base["kindness"] * 0.65
-                + relation.affection * 0.25
+                self.base["kindness"] * 0.58
+                + self.mood["calmness"] * 0.12
+                + relation.affection * 0.20
                 + relation.trust * 0.10
             )
-
             playfulness = self.clamp(
                 self.base["playfulness"]
-                + self.mood["happiness"] * 0.15
+                + (self.mood["happiness"] - 0.55) * 0.35
+                + self.mood["energy"] * 0.10
                 + relation.comfort * 0.10
             )
 
@@ -376,9 +428,15 @@ class PersonalityEngine:
                 "warmth": warmth,
                 "playfulness": playfulness,
                 "happiness": self.mood["happiness"],
+                "calmness": self.mood["calmness"],
                 "anxiety": self.mood["anxiety"],
                 "energy": self.mood["energy"],
                 "loneliness": self.mood["loneliness"],
+                "mood_state": self._mood_state_locked(),
+                "annoyance": relation.annoyance,
+                "trust": relation.trust,
+                "affection": relation.affection,
+                "comfort": relation.comfort,
             }
 
     # ==========================================
@@ -386,32 +444,25 @@ class PersonalityEngine:
     # ==========================================
 
     def get_initiative_modifier(self, user_id=None):
-        """
-        Возвращает коэффициент инициативности.
-        Чем выше значение, тем охотнее Флаттершай
-        начинает разговор.
-        """
-
+        """Коэффициент инициативы: 1.0 — обычная активность."""
         with self.lock:
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
             modifier = 1.0
-
-            modifier += self.base["sociability"] * 0.30
-            modifier += self.mood["happiness"] * 0.20
-            modifier += self.mood["loneliness"] * 0.25
-            modifier += self.mood["energy"] * 0.15
-
-            modifier -= self.base["shyness"] * 0.20
-            modifier -= self.mood["anxiety"] * 0.25
+            modifier += (self.base["sociability"] - 0.75) * 0.25
+            modifier += (self.mood["happiness"] - 0.55) * 0.32
+            modifier += (self.mood["loneliness"] - 0.15) * 0.35
+            modifier += (self.mood["energy"] - 0.75) * 0.22
+            modifier -= (self.base["shyness"] - 0.75) * 0.22
+            modifier -= (self.mood["anxiety"] - 0.20) * 0.40
 
             if user_id is not None:
                 relation = self.get_relationship_object(user_id)
-
-                modifier += relation.comfort * 0.20
-                modifier += relation.affection * 0.15
-                modifier += relation.trust * 0.15
-                modifier -= relation.fear * 0.20
-
-            return max(0.25, min(2.0, modifier))
+                modifier += relation.comfort * 0.12
+                modifier += relation.affection * 0.10
+                modifier += relation.trust * 0.10
+                modifier -= relation.fear * 0.15
+            return max(0.65, min(1.35, modifier))
 
     # ==========================================
     # ИНФОРМАЦИЯ О ПЕРСОНАЖЕ
@@ -425,31 +476,31 @@ class PersonalityEngine:
 
     def get_mood_description(self):
         with self.lock:
-            happiness = self.mood["happiness"]
-            anxiety = self.mood["anxiety"]
-            energy = self.mood["energy"]
-
-            if anxiety > 0.65:
-                return "тревожное"
-
-            if happiness > 0.75:
-                return "радостное"
-
-            if happiness < 0.30:
-                return "грустное"
-
-            if energy < 0.25:
-                return "уставшее"
-
-            return "спокойное"
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
+            labels = {
+                "bright": "радостное",
+                "anxious": "тревожное",
+                "tired": "уставшее",
+                "lonely": "одинокое",
+                "sad": "подавленное",
+                "calm": "спокойное",
+            }
+            return labels[self._mood_state_locked()]
 
     def get_debug_info(self):
         with self.lock:
+            if self._decay_locked(time.time()):
+                self._save_global_mood()
             return {
                 "mood": dict(self.mood),
                 "mood_description": self.get_mood_description(),
+                "mood_state": self._mood_state_locked(),
                 "relationships_count": len(self.relationships),
                 "base_personality": dict(self.base),
+                "last_global_interaction": self.last_global_interaction,
+                "idle_seconds": round(max(0.0, time.time() - self.last_global_interaction), 1),
+                "initiative_modifier": self.get_initiative_modifier(),
             }
 
 

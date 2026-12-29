@@ -201,6 +201,14 @@ class Memory:
             """)
 
             db.execute("""
+                CREATE TABLE IF NOT EXISTS system_state (
+                    state_key TEXT PRIMARY KEY,
+                    state_value TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+            """)
+
+            db.execute("""
                 CREATE INDEX IF NOT EXISTS
                 idx_messages_user_time
                 ON messages(user_id, created_at DESC)
@@ -682,6 +690,33 @@ class Memory:
                 serialized,
                 time.time()
             ))
+
+    def set_system_state(self, key, value):
+        """Сохраняет состояние самого бота, не создавая фиктивного пользователя."""
+        serialized = json.dumps(value, ensure_ascii=False)
+        with self.connection() as db:
+            db.execute("""
+                INSERT INTO system_state (state_key, state_value, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(state_key) DO UPDATE SET
+                    state_value = excluded.state_value,
+                    updated_at = excluded.updated_at
+            """, (str(key), serialized, time.time()))
+
+    def get_system_state(self, key, default=None):
+        """Возвращает сохранённое состояние бота."""
+        with self.connection() as db:
+            row = db.execute("""
+                SELECT state_value
+                FROM system_state
+                WHERE state_key = ?
+            """, (str(key),)).fetchone()
+        if not row:
+            return default
+        try:
+            return json.loads(row["state_value"])
+        except (TypeError, ValueError):
+            return default
 
     def get_preference(
         self,
