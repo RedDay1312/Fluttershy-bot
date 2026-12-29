@@ -30,6 +30,23 @@ class OllamaClientTests(unittest.TestCase):
         self.assertIn("Флаттершай", kwargs["json"]["messages"][0]["content"])
         self.assertIn("не отвечай встречным вопросом", kwargs["json"]["messages"][0]["content"].lower())
 
+    @patch.object(ollama_client, "OLLAMA_ENABLED", True)
+    @patch.object(ollama_client.httpx, "post")
+    def test_includes_persisted_participant_facts_in_context(self, post):
+        response = Mock()
+        response.json.return_value = {"message": {"content": "Я помню, ты любишь кошек."}}
+        post.return_value = response
+
+        ollama_client.generate_ollama_response(
+            text="Чем мы вчера занимались?",
+            username="Алекс",
+            new_facts=[{"category": "interest", "value": "кошек"}],
+        )
+
+        context = post.call_args.kwargs["json"]["messages"][1]["content"]
+        self.assertIn("ПОДТВЕРЖДЁННЫЕ ВОСПОМИНАНИЯ", context)
+        self.assertIn("кошек", context)
+
     def test_character_reference_uses_pony_context_and_followups(self):
         history = [
             {"name": "Алекс", "text": "Мне нравится Рэйнбоу Дэш", "is_bot": False},
