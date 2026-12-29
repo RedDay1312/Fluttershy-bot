@@ -120,7 +120,14 @@ def _pick(key, options, rng):
     return line
 
 
-def direct_reply(text: str, rng=None) -> str | None:
+# Ответ про одного участника — не чаще раза в 10 минут на чат (иначе одна и та же фраза).
+MEMBER_COOLDOWN_SECONDS = 600
+_member_last: dict = {}
+
+
+def direct_reply(text: str, rng=None, key: str = "global") -> str | None:
+    import time as _time
+
     rng = rng or random
     low = (text or "").lower().replace("ё", "е").strip()
 
@@ -136,8 +143,15 @@ def direct_reply(text: str, rng=None) -> str | None:
         if pattern.search(low):
             return _pick("chat:" + pattern.pattern[:10], options, rng)
 
+    # Ответ о участнике — только на вопрос о нём, а не на любое упоминание имени.
     for name, line in _MEMBERS.items():
-        if name in low and (_ASK_ABOUT.search(low) or "?" in low or name == low.split()[0]):
+        if name in low and (_ASK_ABOUT.search(low) or "?" in low):
+            slot = (name, str(key))
+            now = _time.time()
+            last = _member_last.get(slot)
+            if last is not None and now - last < MEMBER_COOLDOWN_SECONDS:
+                return None
+            _member_last[slot] = now
             return line
 
     return None

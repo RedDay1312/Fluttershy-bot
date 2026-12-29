@@ -640,10 +640,12 @@ class DialogueEngine:
                     "quoted": True,
                 })
 
+        # Ключ паузы — беседа: в группе разные люди пишут, а одна и та же фраза про участника
+        # не должна звучать каждые несколько сообщений.
         person = people_engine.apply(
             text=text,
             username=username,
-            user_id=user_id,
+            user_id=str(peer_id or user_id),
             history=context_history,
         )
 
@@ -736,7 +738,7 @@ class DialogueEngine:
 
         # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
         safety_line = safety_reply(cleaned)
-        direct_line = direct_reply(cleaned) if not safety_line else None
+        direct_line = direct_reply(cleaned, key=str(peer_id or user_id)) if not safety_line else None
         status_line = None
         world_line = None
         everyday_line = None
@@ -898,7 +900,7 @@ class DialogueEngine:
         ):
             first = str(username).split()[0]
 
-            if not ready_line and first and first.lower() not in response.lower() and random.random() < 0.55:
+            if not ready_line and first and first.lower() not in response.lower() and random.random() < 0.12:
                 response = f"{first}... {response}"
 
         if not game_line and not ready_line:

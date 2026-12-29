@@ -39,12 +39,12 @@ class PeopleTests(unittest.TestCase):
 
     def test_speaker_aside_mentions_anime_for_turlybekov(self):
         reply = generate_response(
-            "привет",
+            "опять про аниме и ларп",
             "77",
             "Алдияр Турлыбеков",
             peer_id="77",
         )
-        self.assertTrue("аниме" in reply.lower() or "алдияр" in reply.lower())
+        self.assertTrue(any(w in reply.lower() for w in ("аниме", "ларп", "турлыбеков", "алдияр")))
 
     def test_yeleusizov_support_and_kaburdaev_stays_nonexplicit(self):
         sad = people_engine.apply("Ернур опять ноет", username="Аня", user_id="e")

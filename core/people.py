@@ -431,6 +431,30 @@ def find_people(text: str) -> list[dict]:
     return found
 
 
+# Просьба, жалоба или эмоция — повод ответить о человеке.
+_REQUEST_OR_FEELING = re.compile(
+    r"\b(скинь|дай|дайте|помоги|расскажи|объясни|скажи|ноет|плачет|тяжел|грустн|плохо|злится|избиен|бить|насил|угроз)\w*"
+)
+
+# Не чаще одной реплики про одного человека в 10 минут на чат.
+PERSON_COOLDOWN_SECONDS = 600
+_person_last: dict = {}
+
+
+def _person_cooled(person: dict, user_id: str) -> bool:
+    """True, если про этого человека можно ответить сейчас (и тогда запоминаем время)."""
+    import time as _time
+
+    # Пауза на участника внутри одной беседы (user_id здесь — ключ беседы).
+    key = (person["id"], str(user_id))
+    now = _time.time()
+    last = _person_last.get(key)
+    if last is not None and now - last < PERSON_COOLDOWN_SECONDS:
+        return False
+    _person_last[key] = now
+    return True
+
+
 def find_speaker(username: str) -> dict | None:
     if not username or str(username).isdigit():
         return None
@@ -503,11 +527,23 @@ class PeopleEngine:
 
         if len(mentioned) == 1:
             person = mentioned[0]
+            words = _norm(text).split()
+            asking = (
+                _asks_who(text)
+                or "?" in text
+                or bool(_REQUEST_OR_FEELING.search(_norm(text)))
+                or len(words) <= 2
+            )
+            # Голое упоминание без повода — молчим; раньше тут звучала одна и та же заготовка.
+            if not asking:
+                topic_line = self._topic_line(person, text)
+                if topic_line and _person_cooled(person, user_id):
+                    return {"mode": "aside", "line": topic_line}
+                return {"mode": "none", "line": ""}
+            if not _person_cooled(person, user_id):
+                return {"mode": "none", "line": ""}
             line = self._line_for(person, text)
-            # Прямой вопрос о человеке — ответ целиком про него.
-            if _asks_who(text) or _norm(text) in _aliases(person) or len(_norm(text).split()) <= 4:
-                return {"mode": "replace", "line": line}
-            return {"mode": "aside", "line": line}
+            return {"mode": "replace", "line": line}
 
         if _is_pronoun_followup(text):
             previous = last_person_in_history(history)
