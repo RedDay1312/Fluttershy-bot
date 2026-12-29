@@ -21,6 +21,24 @@ from core.nlp import analyze_sentiment
 from core.events import GROUP_CHANCES, GROUP_GAP, classify_event
 from core.interjections import InterjectionEngine, has_interjection_opportunity
 
+# Мат сам по себе не является поводом для реплики. Если в сообщении нет
+# содержательного текста, бот не вмешивается в общий чат только из-за ругани.
+_PROFANITY_RE = re.compile(
+    r"\\b(?:бля(?:дь|ть|ха)|бляд\\w*|пизд\\w*|хуй\\w*|ху[еяию]\\w*|"
+    r"еба?\\w*|ёба?\\w*|заеб\\w*|охуе\\w*|нахуй|нахер|сука\\w*|"
+    r"мудак\\w*|гандон\\w*|говн\\w*|дерьм\\w*|сран\\w*|мраз\\w*)\\b",
+    re.IGNORECASE,
+)
+_PROFANITY_FILLER = {"ну", "да", "нет", "вот", "это", "просто", "же", "блин", "капец", "пипец"}
+
+
+def is_profanity_only(text: str) -> bool:
+    without_profanity = _PROFANITY_RE.sub(" ", str(text or "").casefold())
+    remaining = re.findall(r"[а-яёa-z0-9]+", without_profanity)
+    meaningful = [word for word in remaining if word not in _PROFANITY_FILLER]
+    return not meaningful
+
+
 
 @dataclass
 class ReactionDecision:
@@ -288,6 +306,10 @@ class ReactionEngine:
             self.is_addressed(normalized)
             or is_direct_message
         )
+
+        if not addressed and is_profanity_only(text):
+            diagnostics.event("reaction_rule", "ignored", {"rule": "profanity_only"})
+            return ReactionDecision(False, "profanity_only")
 
         # Определяем намерение и эмоцию
         intent, confidence = self.detect_intent(text)
