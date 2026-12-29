@@ -603,7 +603,8 @@ class LearningEngine:
         self,
         user_id: str,
         text: str,
-        username: str = ""
+        username: str = "",
+        peer_id: str | None = None,
     ):
 
         self.processed_messages += 1
@@ -625,12 +626,21 @@ class LearningEngine:
 
             try:
 
-                self.memory.add_fact(
-                    user_id=user_id,
-                    category=fact.category,
-                    fact=fact.value,
-                    importance=fact.importance,
-                )
+                if peer_id is not None and str(peer_id) != str(user_id):
+                    self.memory.add_chat_fact(
+                        user_id=user_id,
+                        peer_id=peer_id,
+                        category=fact.category,
+                        fact=fact.value,
+                        importance=fact.importance,
+                    )
+                else:
+                    self.memory.add_fact(
+                        user_id=user_id,
+                        category=fact.category,
+                        fact=fact.value,
+                        importance=fact.importance,
+                    )
 
                 saved.append(
                     fact.to_dict()
@@ -698,7 +708,8 @@ except ImportError:
 def learn_from_message(
     user_id: str,
     text: str,
-    username: str = ""
+    username: str = "",
+    peer_id: str | None = None,
 ):
 
     if learning_engine is None:
@@ -707,5 +718,6 @@ def learn_from_message(
     return learning_engine.learn(
         user_id=user_id,
         text=text,
-        username=username
+        username=username,
+        peer_id=peer_id,
     )
