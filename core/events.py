@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Редкие реакции на резкие события: мат, ругань, крик, слёзы, чих.
+"""Редкие реакции на резкие события: крик, слёзы, чих и другие поводы.
 
-Флаттершай не повторяет грубые слова и не вступает в перепалку.
-В общей беседе она вмешивается только иногда.
+Мат и ругань сами по себе не являются поводом для реакции Флаттершай.
 """
 
 import random
@@ -280,16 +279,10 @@ def classify_event(text: str) -> str | None:
     cleaned = normalize(original)
     count = len(_words(original))
 
-    if is_hard_swearing(cleaned):
-        return "hard_swear"
     if any(phrase in cleaned for phrase in (
-        "прости что ругал", "прости что ругалась", "извини за мат",
-        "извини что ругал", "я был груб", "я была груба", "сорвался",
-        "сорвалась",
-    )):
+        "извини", "прости", "прошу прощения",
+    )) and count <= 12:
         return "sorry"
-    if is_mild_swearing(cleaned) and count <= 12:
-        return "mild_swear"
     if is_insult(cleaned) and count <= 24:
         return "insult"
     if _is_fear(cleaned) and count <= 16:
@@ -329,8 +322,6 @@ def event_reply(text: str) -> str | None:
         return None
     kind = classify_event(text)
     pools = {
-        "hard_swear": HARD_LINES,
-        "mild_swear": MILD_LINES,
         "insult": INSULT_LINES,
         "shout": SHOUT_LINES,
         "scream": SCREAM_LINES,
@@ -353,19 +344,13 @@ def event_aside(text: str) -> str | None:
     """Короткая приписка, если крепкое слово мелькнуло внутри обычной фразы."""
     cleaned = normalize(text)
     kind = classify_event(text)
-    if kind in {"hard_swear", "mild_swear", "insult"}:
-        return None
-    if not is_mild_swearing(cleaned) and not is_insult(cleaned):
-        return None
-    if random.random() > 0.45:
-        return None
-    return _pick(MILD_ASIDES)
+    # Сохранено для совместимости со старым импортом; ругань больше
+    # не добавляет замечаний к обычному ответу.
+    return None
 
 
 # Шансы вмешаться в общую беседу, когда к ней не обращаются.
 GROUP_CHANCES = {
-    "hard_swear": (0.4, 0.2),
-    "mild_swear": (0.16, 0.08),
     "insult": (0.14, 0.07),
     "shout": (0.12, 0.05),
     "scream": (0.34, 0.16),
@@ -380,8 +365,6 @@ GROUP_CHANCES = {
 }
 
 GROUP_GAP = {
-    "hard_swear": 35,
-    "mild_swear": 50,
     "insult": 50,
     "shout": 45,
     "scream": 30,
