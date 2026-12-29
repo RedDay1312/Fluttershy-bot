@@ -13,7 +13,7 @@ from datetime import datetime
 from core.everyday import EXTRA_CHARACTERS, extra_character_reply, everyday_reply
 
 _STATUS_Q = re.compile(
-    r"как (у тебя |твои |твоё |твое )?дела|как поживаешь|ты в порядке|как ты( сегодня)?\s*[?.!]?$|как ты\?"
+    r"как (у тебя |твои |твоё |твое )?дела|как поживаешь|как ты( сегодня)?\s*[?.!]?$|как ты\?"
     r"|что (ты )?делаешь|чем (ты )?занима|что у тебя (сейчас|там)"
 )
 
