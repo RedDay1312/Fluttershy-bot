@@ -74,6 +74,12 @@ class DiagnosticStore:
                 self._current_trace.set(None)
             return True
 
+    def finish_current(self, result, details=None):
+        trace_id = self._current_trace.get()
+        if trace_id is None:
+            return False
+        return self.finish(trace_id, result, details)
+
     def latest(self, limit=1):
         try:
             limit = max(1, min(int(limit), self.max_traces))
