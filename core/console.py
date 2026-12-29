@@ -124,7 +124,7 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
             for item in traces:
                 started = datetime.fromtimestamp(item["started_at"]).strftime("%H:%M:%S")
                 duration = f'{item["duration_ms"]:.2f} ms' if item["duration_ms"] is not None else "в процессе"
-                print(f'\\n=== TRACE #{item["id"]} | {started} | {duration} | результат: {item["result"] or "в процессе"} ===')
+                print(f'\n=== TRACE #{item["id"]} | {started} | {duration} | результат: {item["result"] or "в процессе"} ===')
                 print(f'Пользователь: {item["username"]} ({item["user_id"]}) | peer: {item["peer_id"]} | длина входа: {item["input_length"]}')
                 for event in item["events"]:
                     clock = datetime.fromtimestamp(event["time"]).strftime("%H:%M:%S.%f")[:-3]
