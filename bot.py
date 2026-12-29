@@ -30,10 +30,11 @@ from core.learning import learn_from_message
 from core.context import add_context_message
 from core.personality import personality_engine
 from core.reactions import reaction_engine
-from core.chat_log import record as record_chat, recent as recent_chat
+from core.chat_log import record as record_chat, recent as recent_chat, clear as clear_chat
 from core.proactive import ProactiveEngine
 from core.vk_utils import is_own_community_message
 from core.console import run_console as run_interactive_console
+import traceback
 
 
 def log(message):
@@ -436,9 +437,12 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     Возвращает (текст ответа или None, decision).
     """
 
+    started_at = time.perf_counter()
+
     # Видим всю беседу, а не только свою пару «пользователь—бот».
     record_chat(peer_id, username, text)
     chat_history = recent_chat(peer_id, limit=12)
+    trace(f"контекст: peer={peer_id} сообщений_в_ленте={len(chat_history)} reply_to={bool(reply_to)}")
 
     decision = reaction_engine.evaluate(
         text=text,
@@ -457,6 +461,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     facts = learn_from_user_message(text, user_id, username)
+    trace(f"память/обучение: user={user_id} новых_фактов={len(facts)}")
 
     save_user_message(
         user_id,
@@ -493,6 +498,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     except Exception:
         style = None
 
+    generation_started = time.perf_counter()
     response = generate_response(
         text=text,
         user_id=str(user_id),
@@ -505,7 +511,11 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         interjection_mode=(decision.reason == "group_interjection"),
     )
 
+    generation_ms = (time.perf_counter() - generation_started) * 1000
+    trace(f"генерация: {generation_ms:.1f} ms; ответ_получен={bool(response and str(response).strip())}")
+
     if not response or not str(response).strip():
+        trace(f"цепочка завершена без ответа за {(time.perf_counter() - started_at):.3f}s")
         return None, decision
 
     response = str(response).strip()
@@ -532,6 +542,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     log(f"{BOT_NAME}: {response[:120]}")
+    trace(f"цепочка завершена за {(time.perf_counter() - started_at):.3f}s; intent={decision.intent}; reason={decision.reason}")
 
     return response, decision
 
@@ -554,7 +565,7 @@ def run_console():
         consider_message=consider_message,
         get_bot_statistics=get_bot_statistics,
         recent_chat=recent_chat,
-        clear_chat=__import__("core.chat_log", fromlist=["clear"]).clear,
+        clear_chat=clear_chat,
         memory=memory,
         bot_name=BOT_NAME,
         max_message_length=MAX_MESSAGE_LENGTH,
@@ -804,7 +815,9 @@ def run_vk():
             remember_bot_spoke(peer_id)
 
         except Exception as error:
-            log(f"Критическая ошибка обработки сообщения: {error}")
+            log(f"Критическая ошибка обработки сообщения: {type(error).__name__}: {error}")
+            if os.getenv("FLUTTERSHY_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}:
+                trace(traceback.format_exc())
 
     async def proactive_loop():
         """Начинает редкие разговоры в группах после длительной тишины."""
