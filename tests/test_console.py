@@ -1,4 +1,6 @@
 import unittest
+import io
+from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -54,7 +56,7 @@ class ConsoleTests(unittest.TestCase):
 
         self.consider = consider
 
-    def run_script(self, commands):
+    def run_script(self, commands, diagnostics=None):
         def clear_chat(peer_id, user_id):
             self.chat.clear()
             self.memory.clear_history(user_id, peer_id=peer_id)
@@ -68,6 +70,7 @@ class ConsoleTests(unittest.TestCase):
                 memory=self.memory,
                 bot_name="Флаттершай",
                 max_message_length=3500,
+                diagnostics=diagnostics,
             )
 
     def test_manual_message_is_sent_to_dialogue_engine(self):
@@ -105,6 +108,33 @@ class ConsoleTests(unittest.TestCase):
     def test_clear_removes_chat_and_database_history(self):
         self.run_script(["/clear", "/quit"])
         self.assertEqual(self.memory.cleared, [("console", "console")])
+
+    def test_lasttrace_prints_pipeline_events(self):
+        class FakeDiagnostics:
+            def latest(self, limit):
+                return [{
+                    "id": 7,
+                    "started_at": 1700000000,
+                    "duration_ms": 3.5,
+                    "result": "response_ready",
+                    "username": "Александр",
+                    "user_id": "123",
+                    "peer_id": "2000000003",
+                    "input_length": 12,
+                    "events": [{
+                        "time": 1700000000,
+                        "stage": "dialogue_router",
+                        "status": "selected",
+                        "details": {"route": "topic_reactions"},
+                    }],
+                }]
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.run_script(["/lasttrace", "/quit"], diagnostics=FakeDiagnostics())
+        self.assertIn("TRACE #7", output.getvalue())
+        self.assertIn("dialogue_router", output.getvalue())
+        self.assertIn("topic_reactions", output.getvalue())
 
     def test_debug_toggle_changes_environment(self):
         import os
