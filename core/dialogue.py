@@ -40,6 +40,27 @@ from core.adult_topics import adult_topic_reply
 from core.interjections import interjection_reply
 
 
+
+def _diagnostic_call(stage, callback, *args, matched=None, **kwargs):
+    """Выполняет этап диалога и записывает результат и длительность."""
+    started = time.perf_counter()
+    try:
+        result = callback(*args, **kwargs)
+    except Exception as error:
+        diagnostics.event(stage, "error", {
+            "error": f"{type(error).__name__}: {error}",
+            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+        })
+        raise
+
+    was_matched = matched(result) if matched is not None else bool(result)
+    diagnostics.event(stage, "matched" if was_matched else "no_match", {
+        "matched": bool(was_matched),
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+    })
+    return result
+
+
 # ============================================================
 # НАСТРОЙКИ ХАРАКТЕРА
 # ============================================================
@@ -646,20 +667,31 @@ class DialogueEngine:
 
         # Ключ паузы — беседа: в группе разные люди пишут, а одна и та же фраза про участника
         # не должна звучать каждые несколько сообщений.
-        person = people_engine.apply(
+        person = _diagnostic_call(
+            "people_profile_check",
+            people_engine.apply,
             text=text,
             username=username,
             user_id=str(peer_id or user_id),
             history=context_history,
+            matched=lambda value: bool(value.get("line")) if isinstance(value, dict) else bool(value),
         )
 
         ctx = None
 
         if peer_id is not None:
             try:
-                ctx = get_conversation_context(str(peer_id), user_id)
-            except Exception:
+                ctx = _diagnostic_call(
+                    "conversation_context_load",
+                    get_conversation_context,
+                    str(peer_id),
+                    user_id,
+                )
+            except Exception as error:
                 ctx = None
+                diagnostics.event("conversation_context_load", "error", {
+                    "error": f"{type(error).__name__}: {error}",
+                })
 
         asks_name = any(phrase in cleaned for phrase in NAME_QUESTIONS)
 
@@ -686,13 +718,17 @@ class DialogueEngine:
 
         mlp_reply = None
         if not asks_name and not use_follow:
-            mlp_reply = contextual_mlp_reply(
+            mlp_reply = _diagnostic_call(
+                "mlp_context",
+                contextual_mlp_reply,
                 text=text,
                 history=context_history,
                 user_id=user_id,
             )
 
-        smart_reply = contextual_reply(
+        smart_reply = _diagnostic_call(
+            "contextual_reply",
+            contextual_reply,
             text=text,
             history=context_history,
             username=username,
@@ -702,11 +738,13 @@ class DialogueEngine:
 
         event_line = None
         if not asks_name:
-            event_line = event_reply(text)
+            event_line = _diagnostic_call("event_handler", event_reply, text)
 
         interjection_line = None
         if interjection_mode and not asks_name and not use_follow and not event_line:
-            interjection_line = interjection_reply(
+            interjection_line = _diagnostic_call(
+                "group_interjection",
+                interjection_reply,
                 text=text,
                 history=chat_history,
                 peer_id=str(peer_id or user_id),
@@ -714,11 +752,15 @@ class DialogueEngine:
 
         adult_line = None
         if not interjection_line and not asks_name and not use_follow and not event_line:
-            adult_line = adult_topic_reply(text=text, user_id=user_id)
+            adult_line = _diagnostic_call(
+                "adult_topic_handler", adult_topic_reply, text=text, user_id=user_id
+            )
 
         character_line = None
         if not interjection_line and not asks_name and not use_follow and not event_line:
-            character_line = fluttershy_profile_reply(
+            character_line = _diagnostic_call(
+                "fluttershy_profile",
+                fluttershy_profile_reply,
                 text=text,
                 history=context_history,
                 user_id=user_id,
@@ -726,7 +768,9 @@ class DialogueEngine:
 
         topic_line = None
         if not character_line and not interjection_line and not asks_name and not use_follow and not event_line:
-            topic_line = topic_reply(
+            topic_line = _diagnostic_call(
+                "topic_reactions",
+                topic_reply,
                 text=text,
                 history=context_history,
                 user_id=user_id,
@@ -734,7 +778,9 @@ class DialogueEngine:
 
         game_line = None
         if not character_line and not interjection_line and not asks_name and not event_line:
-            game_line = quiet_games.offer(
+            game_line = _diagnostic_call(
+                "quiet_games",
+                quiet_games.offer,
                 text=text,
                 user_id=user_id,
                 peer_id=peer_id,
@@ -745,28 +791,31 @@ class DialogueEngine:
         # Точный ответ на простой пример (2+2) важнее любых шаблонов.
         math_line = None
         if not game_line and not event_line and not interjection_line and not character_line:
-            math_line = simple_math_reply(cleaned)
+            math_line = _diagnostic_call("simple_math", simple_math_reply, cleaned)
 
         # Состояние («как дела?», «что делаешь?») и факты о мире — раньше заготовок.
-        safety_line = safety_reply(cleaned)
-        direct_line = direct_reply(cleaned, key=str(peer_id or user_id)) if not safety_line else None
+        safety_line = _diagnostic_call("safety_filter", safety_reply, cleaned)
+        direct_line = (
+            _diagnostic_call("direct_answers", direct_reply, cleaned, key=str(peer_id or user_id))
+            if not safety_line else None
+        )
         status_line = None
         world_line = None
         everyday_line = None
         # Ответы с готовым текстом: без стиля и без приписок про события.
         ready_line = False
         if not game_line and not event_line and not interjection_line and not character_line:
-            status_line = status_reply(cleaned)
+            status_line = _diagnostic_call("status_reply", status_reply, cleaned)
         # Вопрос «кто такой X» отдаём базе знаний, даже если профиль что-то сказал.
         if not game_line and not event_line and not interjection_line and not status_line:
-            world_line = world_reply(cleaned)
+            world_line = _diagnostic_call("world_knowledge", world_reply, cleaned)
             if not status_line and not world_line:
-                everyday_line = everyday(cleaned)
+                everyday_line = _diagnostic_call("everyday_knowledge", everyday, cleaned)
             if not status_line and not world_line and not everyday_line:
                 everyday_line = (
-                    weather_reply(cleaned)
-                    or holiday_reply(cleaned)
-                    or knowledge_reply(cleaned)
+                    _diagnostic_call("weather_reply", weather_reply, cleaned)
+                    or _diagnostic_call("holiday_reply", holiday_reply, cleaned)
+                    or _diagnostic_call("knowledge_base", knowledge_reply, cleaned)
                 )
 
         # Тематические ответы выбираются локальными обработчиками.
@@ -774,10 +823,18 @@ class DialogueEngine:
         live_line = None
 
         if not game_line and not event_line and not interjection_line and not character_line:
-            lore_line = lore_reply(cleaned, history=context_history, conversation=ctx)
+            lore_line = _diagnostic_call(
+                "lore",
+                lore_reply,
+                cleaned,
+                history=context_history,
+                conversation=ctx,
+            )
 
             if not lore_line:
-                live_line = liveliness_reply(cleaned, key=str(peer_id or user_id))
+                live_line = _diagnostic_call(
+                    "liveliness", liveliness_reply, cleaned, key=str(peer_id or user_id)
+                )
 
         if game_line and not interjection_line and not character_line:
             response = game_line
@@ -840,7 +897,9 @@ class DialogueEngine:
         else:
             response = self.choose_response(intent, user_id)
 
-            grounded = ground_open_reply(
+            grounded = _diagnostic_call(
+                "ground_open_reply",
+                ground_open_reply,
                 text=text,
                 intent=intent,
                 history=context_history,
@@ -972,7 +1031,9 @@ class DialogueEngine:
                 response = f"{first}... {response}"
 
         if not game_line and not ready_line:
-            response = voice_engine.enhance(
+            response = _diagnostic_call(
+                "voice_engine",
+                voice_engine.enhance,
                 response=response,
                 text=text,
                 intent=intent,
@@ -980,7 +1041,9 @@ class DialogueEngine:
                 style=style,
             )
 
-            response = signature_line_engine.apply(
+            response = _diagnostic_call(
+                "signature_lines",
+                signature_line_engine.apply,
                 response=response,
                 text=text,
                 intent=intent,
@@ -988,7 +1051,9 @@ class DialogueEngine:
                 emotion=emotion,
             )
 
-            response = episode_quote_engine.apply(
+            response = _diagnostic_call(
+                "episode_quotes",
+                episode_quote_engine.apply,
                 response=response,
                 text=text,
                 user_id=user_id,
@@ -1002,7 +1067,7 @@ class DialogueEngine:
                 response = f"{response} {person['line']}".strip()
 
         if not event_line and not ready_line:
-            aside = event_aside(text)
+            aside = _diagnostic_call("event_aside", event_aside, text)
             if aside and aside not in response:
                 response = f"{response.rstrip()} {aside}".strip()
 
@@ -1015,7 +1080,7 @@ class DialogueEngine:
             ready_line = True
 
         if not ready_line:
-            response = self.apply_style(response, style)
+            response = _diagnostic_call("response_style", self.apply_style, response, style)
 
         return self._finish(state, text, response, intent, emotion)
 
