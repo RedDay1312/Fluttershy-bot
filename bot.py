@@ -167,8 +167,10 @@ def save_user_message(
             intent=intent,
             emotion=emotion,
         )
+        return True
     except Exception as error:
         log(f"Ошибка сохранения сообщения: {error}")
+        return False
 
 
 def save_bot_message(
@@ -187,8 +189,10 @@ def save_bot_message(
             intent=intent,
             emotion=emotion,
         )
+        return True
     except Exception as error:
         log(f"Ошибка сохранения ответа: {error}")
+        return False
 
 
 def learn_from_user_message(text, user_id, username):
@@ -207,6 +211,7 @@ def learn_from_user_message(text, user_id, username):
             return result
 
     except Exception as error:
+        diagnostics.event("learning", "error", {"error": f"{type(error).__name__}: {error}"})
         log(f"Ошибка обучения: {error}")
 
     return []
@@ -226,8 +231,10 @@ def add_user_context(peer_id, user_id, text, intent="unknown", emotion="neutral"
             },
             fallback_args=[peer_id, user_id, "user", text],
         )
+        return True
     except Exception as error:
         log(f"Ошибка сохранения контекста: {error}")
+        return False
 
 
 def add_bot_context(peer_id, user_id, text, intent="unknown", emotion="neutral"):
@@ -244,8 +251,10 @@ def add_bot_context(peer_id, user_id, text, intent="unknown", emotion="neutral")
             },
             fallback_args=[peer_id, user_id, "assistant", text],
         )
+        return True
     except Exception as error:
         log(f"Ошибка сохранения контекста бота: {error}")
+        return False
 
 
 def save_action_exchange(
@@ -470,7 +479,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     diagnostics.event("learning", "facts_found" if facts else "no_facts", {"facts_count": len(facts), "categories": sorted({str(item.get("category", "unknown")) for item in facts if isinstance(item, dict)})}, trace_id)
     trace(f"память/обучение: user={user_id} новых_фактов={len(facts)}")
 
-    save_user_message(
+    memory_saved = save_user_message(
         user_id,
         peer_id,
         username,
@@ -478,7 +487,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         decision.intent,
         decision.emotion,
     )
-    diagnostics.event("memory", "user_message_saved", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
+    diagnostics.event("memory", "saved" if memory_saved else "error", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
 
     try:
         personality_engine.update_from_interaction(
@@ -493,13 +502,14 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     else:
         diagnostics.event("personality", "updated", {"user_id": str(user_id)}, trace_id)
 
-    add_user_context(
+    context_saved = add_user_context(
         peer_id,
         user_id,
         text,
         decision.intent,
         decision.emotion,
     )
+    diagnostics.event("short_term_context", "saved" if context_saved else "error", {"role": "user"}, trace_id)
 
     if not decision.should_reply:
         diagnostics.finish(trace_id, "ignored", {"reason": decision.reason})
@@ -539,23 +549,25 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     if len(response) > MAX_MESSAGE_LENGTH:
         response = response[:MAX_MESSAGE_LENGTH]
 
-    save_bot_message(
+    bot_memory_saved = save_bot_message(
         user_id,
         peer_id,
         response,
         decision.intent,
         decision.emotion,
     )
+    diagnostics.event("memory", "bot_reply_saved" if bot_memory_saved else "bot_reply_save_error", {"intent": decision.intent}, trace_id)
 
     record_chat(peer_id, BOT_NAME, response, is_bot=True)
 
-    add_bot_context(
+    bot_context_saved = add_bot_context(
         peer_id,
         user_id,
         response,
         decision.intent,
         decision.emotion,
     )
+    diagnostics.event("short_term_context", "bot_reply_saved" if bot_context_saved else "bot_reply_save_error", {"role": "assistant"}, trace_id)
 
     diagnostics.event("output", "ready", {"length": len(response), "truncated": len(response) >= MAX_MESSAGE_LENGTH}, trace_id)
     log(f"{BOT_NAME}: {response[:120]}")
