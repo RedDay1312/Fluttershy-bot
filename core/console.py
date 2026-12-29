@@ -24,7 +24,7 @@ def _print_history(items):
 
 
 def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
-                memory, bot_name, max_message_length):
+                memory, bot_name, max_message_length, diagnostics=None):
     """Запускает локальный интерактивный стенд. Никаких запросов к VK не делает."""
     state = {
         "user_id": "console",
@@ -53,6 +53,7 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
 КОМАНДЫ КОНСОЛИ
   /help                 показать эту справку
   /stats                статистика движка и SQLite
+  /lasttrace [N]        подробный разбор последних N сообщений
   /history [N]          последние N сообщений общей ленты чата
   /dbhistory [N]        история сообщений из SQLite
   /memory               сводка памяти текущего пользователя
@@ -103,6 +104,32 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
 
         if command == "/whoami":
             show_state()
+            continue
+
+        if command in {"/lasttrace", "/trace"}:
+            if diagnostics is None:
+                print("Диагностика не подключена.")
+                continue
+            try:
+                limit = int(argument) if argument else 1
+                if not 1 <= limit <= 20:
+                    raise ValueError
+            except ValueError:
+                print("Количество трассировок должно быть от 1 до 20.")
+                continue
+            traces = diagnostics.latest(limit)
+            if not traces:
+                print("Пока нет обработанных сообщений.")
+                continue
+            for item in traces:
+                started = datetime.fromtimestamp(item["started_at"]).strftime("%H:%M:%S")
+                duration = f'{item["duration_ms"]:.2f} ms' if item["duration_ms"] is not None else "в процессе"
+                print(f'\\n=== TRACE #{item["id"]} | {started} | {duration} | результат: {item["result"] or "в процессе"} ===')
+                print(f'Пользователь: {item["username"]} ({item["user_id"]}) | peer: {item["peer_id"]} | длина входа: {item["input_length"]}')
+                for event in item["events"]:
+                    clock = datetime.fromtimestamp(event["time"]).strftime("%H:%M:%S.%f")[:-3]
+                    details = json.dumps(event["details"], ensure_ascii=False, default=str)
+                    print(f'[{clock}] {event["stage"]} -> {event["status"]} | {details}')
             continue
 
         if command == "/stats":
