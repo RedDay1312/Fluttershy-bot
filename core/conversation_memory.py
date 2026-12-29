@@ -249,7 +249,7 @@ class ConversationMemory:
                     continue
                 callback = (
                     "О, рада тебя видеть. Ты ведь собирался "
-                    f"{value}. Как всё прошло?"
+                    f"{value}. Удалось уже к этому приступить?"
                 )
                 candidate_key = key
                 break

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from core.conversation_memory import ConversationMemory
 
@@ -142,6 +143,26 @@ class ConversationMemoryTests(unittest.TestCase):
         with patch("core.conversation_memory.time.time", return_value=1_900_000_000.0):
             reply = self.engine.maybe_callback("user-8", "user-8", intent="question")
         self.assertIsNone(reply)
+
+    def test_dialogue_engine_handles_save_and_recall_requests(self):
+        from core.dialogue import DialogueEngine
+
+        service = ConversationMemory(self.store)
+        dialogue = DialogueEngine(conversation_memory=service)
+
+        saved = dialogue.respond(
+            "Запомни: я работаю над игрой про пони.",
+            user_id="user-9",
+            peer_id="user-9",
+        )
+        recalled = dialogue.respond(
+            "Что ты помнишь обо мне?",
+            user_id="user-9",
+            peer_id="user-9",
+        )
+
+        self.assertIn("не забыть", saved)
+        self.assertIn("игрой про пони", recalled)
 
 
 if __name__ == "__main__":

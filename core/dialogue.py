@@ -1042,6 +1042,9 @@ class DialogueEngine:
         else:
             selected_route = "generic_fallback"
 
+        if memory_callback:
+            selected_route = "conversation_memory_callback"
+
         diagnostics.event("dialogue_router", "selected", {
             "route": selected_route,
             "candidates": {
@@ -1068,6 +1071,7 @@ class DialogueEngine:
         elif (
             not asks_name
             and not use_follow
+            and not memory_callback
             and intent in (
                 "greeting",
                 "mood",
