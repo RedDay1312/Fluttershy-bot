@@ -990,9 +990,13 @@ class DialogueEngine:
         elif mlp_reply:
             response = mlp_reply
 
+        elif intent == "greeting":
+            # Короткое приветствие оставляем как аварийный вариант на случай,
+            # когда Ollama недоступна. Универсальные заглушки для неизвестных
+            # и эмоциональных сообщений не используются.
+            response = self.choose_response("greeting", user_id, peer_id=peer_id)
+
         else:
-            # Не выдаём универсальные заготовки из старого DIALOGUES/GENERIC
-            # только потому, что локальный анализатор не нашёл подходящий ответ.
             diagnostics.event("dialogue_router", "skipped", {
                 "route": "no_specific_local_match",
                 "generic_fallback": False,
