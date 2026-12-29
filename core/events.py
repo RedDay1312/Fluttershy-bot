@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Редкие реакции на резкие события: мат, ругань, крик, слёзы, чих.
+"""Редкие реакции на резкие события: крик, слёзы, чих и другие поводы.
 
-Флаттершай не повторяет грубые слова и не вступает в перепалку.
-В общей беседе она вмешивается только иногда.
+Мат и ругань сами по себе не являются поводом для реакции Флаттершай.
 """
 
 import random
@@ -105,22 +104,6 @@ NEGATED_INSULT_RE = re.compile(
     r")",
 )
 
-HARD_LINES = (
-    "О-ох... пожалуйста, без таких слов. У меня от них ушки сами прижимаются.",
-    "Я не буду это повторять. Можно помягче? Мне правда не по себе от таких слов.",
-    "Ой. Я на секунду даже спряталась. Если злишься — скажи, что случилось, только без ругани.",
-    "Так нельзя. Я тихая, но такие слова слышу сразу. Пожалуйста, давай иначе.",
-    "М-можно я попрошу тебя остановиться? Эти слова ранят, даже если ты просто выпустил пар.",
-    "Эм... я всё ещё здесь и могу послушать. Только, пожалуйста, без мата.",
-)
-
-MILD_LINES = (
-    "Ой... давай чуть мягче? Я всё поняла и без крепких слов.",
-    "Хи-хи, ну зачем так. Я легко смущаюсь, когда рядом ругаются, даже по чуть-чуть.",
-    "Я не сержусь. Мне просто спокойнее, когда разговор без обзывательств и грубых слов.",
-    "Эм, если кто-то довёл — расскажи. Только, пожалуйста, без ругани.",
-)
-
 INSULT_LINES = (
     "Не надо так про людей. Даже если злишься, обидные слова только всё портят.",
     "Ох... я не люблю, когда кого-то обзывают. Можно сказать, что случилось, без клички?",
@@ -183,17 +166,6 @@ LAUGH_LINES = (
     "Ой, ты смеёшься. Мне даже самой стало легче.",
     "Хи-хи. Можно и мне улыбнуться вместе с тобой?",
 )
-
-SORRY_LINES = (
-    "Ничего... Мне важно, что ты это сказал. Я не держу зла.",
-    "Спасибо, что остановился. Грубые слова уже позади, давай дальше мягче.",
-)
-
-MILD_ASIDES = (
-    "И, ой... давай без грубых слов, мне так спокойнее.",
-    "Только, пожалуйста, помягче в формулировках. Я и так слушаю.",
-)
-
 
 def _words(text: str) -> list[str]:
     return [word for word in normalize(text).split() if word]
@@ -280,16 +252,6 @@ def classify_event(text: str) -> str | None:
     cleaned = normalize(original)
     count = len(_words(original))
 
-    if is_hard_swearing(cleaned):
-        return "hard_swear"
-    if any(phrase in cleaned for phrase in (
-        "прости что ругал", "прости что ругалась", "извини за мат",
-        "извини что ругал", "я был груб", "я была груба", "сорвался",
-        "сорвалась",
-    )):
-        return "sorry"
-    if is_mild_swearing(cleaned) and count <= 12:
-        return "mild_swear"
     if is_insult(cleaned) and count <= 24:
         return "insult"
     if _is_fear(cleaned) and count <= 16:
@@ -329,15 +291,12 @@ def event_reply(text: str) -> str | None:
         return None
     kind = classify_event(text)
     pools = {
-        "hard_swear": HARD_LINES,
-        "mild_swear": MILD_LINES,
         "insult": INSULT_LINES,
         "shout": SHOUT_LINES,
         "scream": SCREAM_LINES,
         "tears": TEARS_LINES,
         "sneeze": SNEEZE_LINES,
         "sleep": SLEEP_LINES,
-        "sorry": SORRY_LINES,
         "fear": FEAR_LINES,
         "illness": ILLNESS_LINES,
         "party": PARTY_LINES,
@@ -353,26 +312,19 @@ def event_aside(text: str) -> str | None:
     """Короткая приписка, если крепкое слово мелькнуло внутри обычной фразы."""
     cleaned = normalize(text)
     kind = classify_event(text)
-    if kind in {"hard_swear", "mild_swear", "insult"}:
-        return None
-    if not is_mild_swearing(cleaned) and not is_insult(cleaned):
-        return None
-    if random.random() > 0.45:
-        return None
-    return _pick(MILD_ASIDES)
+    # Сохранено для совместимости со старым импортом; ругань больше
+    # не добавляет замечаний к обычному ответу.
+    return None
 
 
 # Шансы вмешаться в общую беседу, когда к ней не обращаются.
 GROUP_CHANCES = {
-    "hard_swear": (0.4, 0.2),
-    "mild_swear": (0.16, 0.08),
     "insult": (0.14, 0.07),
     "shout": (0.12, 0.05),
     "scream": (0.34, 0.16),
     "tears": (0.55, 0.28),
     "sneeze": (0.22, 0.08),
     "sleep": (0.18, 0.06),
-    "sorry": (0.3, 0.12),
     "fear": (0.5, 0.24),
     "illness": (0.42, 0.18),
     "party": (0.28, 0.1),
@@ -380,15 +332,12 @@ GROUP_CHANCES = {
 }
 
 GROUP_GAP = {
-    "hard_swear": 35,
-    "mild_swear": 50,
     "insult": 50,
     "shout": 45,
     "scream": 30,
     "tears": 20,
     "sneeze": 40,
     "sleep": 40,
-    "sorry": 30,
     "fear": 25,
     "illness": 30,
     "party": 40,

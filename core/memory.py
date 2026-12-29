@@ -134,6 +134,23 @@ class Memory:
             """)
 
             db.execute("""
+                CREATE TABLE IF NOT EXISTS chat_facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    peer_id TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    fact TEXT NOT NULL,
+                    importance INTEGER DEFAULT 1,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    UNIQUE(user_id, peer_id, category, fact),
+                    FOREIGN KEY(user_id)
+                        REFERENCES users(user_id)
+                        ON DELETE CASCADE
+                )
+            """)
+            
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS events (
 
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -212,6 +229,12 @@ class Memory:
                 CREATE INDEX IF NOT EXISTS
                 idx_messages_user_time
                 ON messages(user_id, created_at DESC)
+            """)
+
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_chat_facts_user_peer
+                ON chat_facts(user_id, peer_id, importance DESC, updated_at DESC)
             """)
 
             db.execute("""
@@ -391,6 +414,56 @@ class Memory:
                 limit
             )).fetchall()
 
+            return [dict(row) for row in rows]
+
+    def add_chat_fact(
+        self,
+        user_id,
+        peer_id,
+        category,
+        fact,
+        importance=1,
+    ):
+        """Save a fact learned in one group chat without mixing it with other chats."""
+        user_id = str(user_id)
+        peer_id = str(peer_id)
+        category = str(category or "").strip()[:40]
+        fact = str(fact or "").strip()[:500]
+        if not user_id or not peer_id or not category or not fact:
+            return
+
+        self.save_user(user_id)
+        now = time.time()
+        with self.connection() as db:
+            db.execute("""
+                INSERT INTO chat_facts (
+                    user_id, peer_id, category, fact, importance, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, peer_id, category, fact)
+                DO UPDATE SET
+                    importance = excluded.importance,
+                    updated_at = excluded.updated_at
+            """, (
+                user_id,
+                peer_id,
+                category,
+                fact,
+                max(1, min(5, int(importance))),
+                now,
+                now,
+            ))
+
+    def get_chat_facts(self, user_id, peer_id, limit=DEFAULT_FACT_LIMIT):
+        """Return only the facts this participant shared in this exact chat."""
+        with self.connection() as db:
+            rows = db.execute("""
+                SELECT *
+                FROM chat_facts
+                WHERE user_id = ? AND peer_id = ?
+                ORDER BY importance DESC, updated_at DESC
+                LIMIT ?
+            """, (str(user_id), str(peer_id), max(1, int(limit)))).fetchall()
             return [dict(row) for row in rows]
 
     def search_facts(
@@ -777,7 +850,7 @@ class Memory:
     # СВОДКА О ПОЛЬЗОВАТЕЛЕ
     # ========================================================
 
-    def get_user_summary(self, user_id):
+    def get_user_summary(self, user_id, peer_id=None):
 
         user = self.get_user(user_id)
 
@@ -791,7 +864,8 @@ class Memory:
             "preferences": self.get_all_preferences(user_id),
             "recent_messages": self.get_history(
                 user_id,
-                limit=10
+                limit=10,
+                peer_id=peer_id,
             )
         }
 

@@ -25,7 +25,7 @@ from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
 from core.games import quiet_games
-from core.events import event_aside, event_reply
+from core.events import event_reply
 from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
@@ -529,10 +529,13 @@ class DialogueEngine:
 
         return lines.get(category, "")
 
-    def remember_about(self, user_id: str, username: str) -> str:
+    def remember_about(self, user_id: str, username: str, peer_id=None) -> str:
 
         try:
-            facts = memory.get_facts(user_id, limit=12)
+            if peer_id is not None and str(peer_id) != str(user_id):
+                facts = memory.get_chat_facts(user_id, peer_id, limit=12)
+            else:
+                facts = memory.get_facts(user_id, limit=12)
         except Exception:
             facts = []
 
@@ -557,10 +560,13 @@ class DialogueEngine:
             "Расскажешь?"
         )
 
-    def weave_known_fact(self, user_id: str) -> str:
+    def weave_known_fact(self, user_id: str, peer_id=None) -> str:
 
         try:
-            facts = memory.get_facts(user_id, limit=6)
+            if peer_id is not None and str(peer_id) != str(user_id):
+                facts = memory.get_chat_facts(user_id, peer_id, limit=6)
+            else:
+                facts = memory.get_facts(user_id, limit=6)
         except Exception:
             return ""
 
@@ -719,10 +725,47 @@ class DialogueEngine:
                 state, text, priority_response, intent, emotion
             )
 
+        # Долговременные сведения передаются только из правильной области:
+        # личный профиль — в личном диалоге, факты из группы — только в этой группе.
+        remembered_facts = []
+        try:
+            if peer_id is not None and str(peer_id) != str(user_id):
+                stored_facts = memory.get_chat_facts(user_id, peer_id, limit=8)
+            else:
+                stored_facts = memory.get_facts(user_id, limit=8)
+            remembered_facts = [
+                {
+                    "category": str(item.get("category") or ""),
+                    "value": str(item.get("fact") or ""),
+                }
+                for item in stored_facts
+                if str(item.get("fact") or "").strip()
+            ]
+        except Exception as error:
+            diagnostics.event("participant_memory", "read_error", {
+                "error": f"{type(error).__name__}: {error}",
+            })
+
+        combined_facts = []
+        seen_facts = set()
+        for item in list(new_facts or []) + remembered_facts:
+            if not isinstance(item, dict):
+                continue
+            category = str(item.get("category") or "").strip()
+            value = str(item.get("value") or item.get("fact") or "").strip()
+            key = (category.casefold(), value.casefold())
+            if value and key not in seen_facts:
+                combined_facts.append({"category": category, "value": value})
+                seen_facts.add(key)
+        diagnostics.event("participant_memory", "loaded", {
+            "scope": "chat" if peer_id is not None and str(peer_id) != str(user_id) else "private_profile",
+            "facts": len(remembered_facts),
+        })
+
         # Ollama — основной генератор естественных реплик. Локальные команды,
         # явные запросы к памяти и обновление состояния выше остаются штатными.
-        # Если сервер недоступен или модель вернула пустой ответ, используется
-        # прежний диалоговый движок как резервный вариант.
+        # Если сервер недоступен или модель вернула пустой ответ, ниже
+        # разрешены только точные локальные обработчики; общие шаблоны отключены.
         ollama_response = _diagnostic_call(
             "ollama_generation",
             generate_ollama_response,
@@ -732,7 +775,7 @@ class DialogueEngine:
             chat_history=chat_history or [],
             context_history=state.history,
             reply_to=reply_to,
-            new_facts=new_facts or [],
+            new_facts=combined_facts,
             style=style,
             intent=intent,
             emotion=emotion,
@@ -745,7 +788,8 @@ class DialogueEngine:
                 "emotion": emotion,
             })
             return self._finish(
-                state, text, str(ollama_response).strip(), intent, emotion
+                state, text, str(ollama_response).strip(), intent, emotion,
+                apply_guard=False,
             )
 
         # Цитата из сообщения, на которое ответили, становится явным
@@ -956,7 +1000,7 @@ class DialogueEngine:
             response = person["line"]
 
         elif asks_name:
-            response = self.remember_about(user_id, username)
+            response = self.remember_about(user_id, username, peer_id=peer_id)
 
         elif use_follow:
             kind = self.followup_kind(cleaned)
@@ -989,50 +1033,18 @@ class DialogueEngine:
         elif mlp_reply:
             response = mlp_reply
 
+        elif intent == "greeting":
+            # Короткое приветствие оставляем как аварийный вариант на случай,
+            # когда Ollama недоступна. Универсальные заглушки для неизвестных
+            # и эмоциональных сообщений не используются.
+            response = self.choose_response("greeting", user_id, peer_id=peer_id)
+
         else:
-            response = self.choose_response(intent, user_id, peer_id=peer_id)
-
-            grounded = _diagnostic_call(
-                "ground_open_reply",
-                ground_open_reply,
-                text=text,
-                intent=intent,
-                history=context_history,
-                conversation=ctx,
-                emotion=emotion,
-            )
-            if grounded:
-                response = grounded
-
-            response = self.maybe_add_emotion(response, emotion)
-
-            # Иногда Флаттершай подхватывает тему сообщения, а не только его тип.
-            if not response.rstrip().endswith("?") and random.random() < 0.32:
-                followup = contextual_followup(text)
-                if followup:
-                    response = response.rstrip() + " " + followup
-
-            curiosity = self.personality["curiosity"]
-
-            if (
-                random.random() < curiosity * 0.15
-                and not response.endswith("?")
-                and intent in (
-                    "animal",
-                    "food",
-                    "positive_statement",
-                    "negative_statement",
-                    "unknown",
-                )
-            ):
-                extra_questions = [
-                    "А что ты сам об этом думаешь?",
-                    "Расскажешь мне немного больше?",
-                    "А почему ты так считаешь?",
-                    "Мне интересно узнать подробности...",
-                ]
-
-                response += " " + random.choice(extra_questions)
+            diagnostics.event("dialogue_router", "skipped", {
+                "route": "no_specific_local_match",
+                "generic_fallback": False,
+            })
+            return None
 
 
         memory_callback = None
@@ -1135,7 +1147,7 @@ class DialogueEngine:
             )
             and random.random() < 0.42
         ):
-            note = self.weave_known_fact(user_id)
+            note = self.weave_known_fact(user_id, peer_id=peer_id)
 
             if note and note not in response:
                 response = f"{response} {note}".strip()
@@ -1204,11 +1216,6 @@ class DialogueEngine:
             ):
                 response = f"{response} {person['line']}".strip()
 
-        if not event_line and not ready_line:
-            aside = _diagnostic_call("event_aside", event_aside, text)
-            if aside and aside not in response:
-                response = f"{response.rstrip()} {aside}".strip()
-
         # Тяжёлые слова о себе: ответ безопасности важнее всего остального.
         if safety_line:
             response = safety_line
@@ -1222,17 +1229,23 @@ class DialogueEngine:
 
         return self._finish(state, text, response, intent, emotion)
 
-    def _finish(self, state, text, response, intent, emotion) -> str:
+    def _finish(
+        self, state, text, response, intent, emotion, *, apply_guard: bool = True
+    ) -> str:
 
-        # Последний контрольный пункт: отговорки и нелепые подстановки не уходят в чат.
-        before_guard = response
-        response = guard_reply(response, intent)
-        diagnostics.event("reply_guard", "modified" if response != before_guard else "passed", {
-            "intent": intent,
-            "changed": response != before_guard,
-            "before_length": len(before_guard or ""),
-            "after_length": len(response or ""),
-        })
+        # Старый guard подменял некоторые ответы модели готовыми фразами из
+        # прежнего шаблонного движка. Для Ollama сохраняем собственный ответ.
+        if apply_guard:
+            before_guard = response
+            response = guard_reply(response, intent)
+            diagnostics.event("reply_guard", "modified" if response != before_guard else "passed", {
+                "intent": intent,
+                "changed": response != before_guard,
+                "before_length": len(before_guard or ""),
+                "after_length": len(response or ""),
+            })
+        else:
+            response = tidy_punctuation(response)
 
         state.last_response = response
         state.last_intent = intent
@@ -1294,7 +1307,7 @@ def generate_response(
     reply_to: dict | None = None,
     chat_history: list | None = None,
     interjection_mode: bool = False,
-) -> str:
+) -> str | None:
 
     reply = dialogue_engine.respond(
         text=text,

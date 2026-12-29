@@ -215,7 +215,7 @@ def save_bot_message(
         return False
 
 
-def learn_from_user_message(text, user_id, username):
+def learn_from_user_message(text, user_id, username, peer_id=None):
     try:
         result = call_compatible(
             learn_from_message,
@@ -223,8 +223,9 @@ def learn_from_user_message(text, user_id, username):
                 "text": text,
                 "user_id": user_id,
                 "username": username,
+                "peer_id": peer_id,
             },
-            fallback_args=[user_id, text, username],
+            fallback_args=[user_id, text, username, peer_id],
         )
 
         if isinstance(result, list):
@@ -507,6 +508,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         text,
         user_id,
         username,
+        peer_id,
         matched=lambda value: bool(value),
     )
     diagnostics.event("learning", "facts_found" if facts else "no_facts", {"facts_count": len(facts), "categories": sorted({str(item.get("category", "unknown")) for item in facts if isinstance(item, dict)})}, trace_id)
