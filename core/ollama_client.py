@@ -59,9 +59,16 @@ SYSTEM_PROMPT = """Ты — Флаттершай (Fluttershy) из мультс�
 переписки. Ролевые действия собеседника воспринимай как часть воображаемой сцены.
 """
 
-def _format_history(items: list[Any], limit: int = 14) -> str:
+def _format_history(items: list[Any], limit: int = 14, current_text: str = "") -> str:
     lines: list[str] = []
-    for item in (items or [])[-limit:]:
+    selected = list(items or [])
+    # The VK chat log already contains the incoming message; do not repeat it
+    # immediately before sending the same text as the final user turn.
+    if selected and isinstance(selected[-1], dict):
+        last_text = str(selected[-1].get("text") or selected[-1].get("content") or "").strip()
+        if current_text and last_text == current_text.strip():
+            selected.pop()
+    for item in selected[-limit:]:
         if not isinstance(item, dict):
             continue
         message = str(item.get("text") or item.get("content") or "").strip()
@@ -110,7 +117,10 @@ def generate_ollama_response(
     if not OLLAMA_ENABLED or not OLLAMA_MODEL:
         return None
 
-    history = _format_history(chat_history or context_history or [])
+    history = _format_history(
+        chat_history or context_history or [],
+        current_text=str(text or ""),
+    )
     quoted = ""
     if isinstance(reply_to, dict):
         quoted_text = str(reply_to.get("text") or "").strip()
