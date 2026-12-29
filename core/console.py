@@ -276,5 +276,7 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
                 print(f"[{bot_name}] (решила промолчать)")
         except Exception as error:
             print(f"[CONSOLE ERROR] {type(error).__name__}: {error}")
-            print("Подробности: включите /debug on и повторите сообщение.")
+            if diagnostics is not None:
+                diagnostics.finish_current("error", {"error": f"{type(error).__name__}: {error}"})
+            print("Подробности: используйте /lasttrace для просмотра этапов обработки.")
         print()
