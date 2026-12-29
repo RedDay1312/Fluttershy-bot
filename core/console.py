@@ -167,7 +167,6 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
                 print("Использование: /reply Текст сообщения Флаттершай")
             else:
                 state["reply_to"] = {"text": argument, "from_bot": True}
-                state["addressed"] = True
                 print("Следующее сообщение будет обработано как ответ на Флаттершай.")
             continue
 
