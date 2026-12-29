@@ -124,6 +124,11 @@ _STRIP = re.compile(
     r"\*[^*]{1,60}\*"
     r"|[^.!?]*тебе нравится (тебя|тебе|ты|меня|себя)\?"
     r"|[^.!?]*Ой, какие лапочки[^.!?]*[.!?]?"
+    r"|[^.!?]*Главное — дать ему самому решить[^.!?]*[.!?]?"
+    r"|[^.!?]*Какой милый малыш[^.!?]*[.!?]?"
+    r"|[^.!?]*Ой\.\.\. тебе нравится[^.!?]*\?"
+    r"|[^.!?]*тебе нравится [а-яё]+\?"
+    r"|[^.!?]*Можно я поздороваюсь[^.!?]*[.!?]?"
     r"|\s+Ой\.\.\.\s*$",
     re.IGNORECASE,
 )
@@ -134,6 +139,10 @@ def guard_reply(reply: str, intent: str = "unknown") -> str:
 
     if not reply:
         return reply
+
+    # Лишние многоточия и знаки: «.....» → «...», «!..» → «!».
+    reply = re.sub(r"\.{4,}", "...", reply)
+    reply = re.sub(r"([!?])\.{2,}", r"\1", reply)
 
     # Убираем сценические ремарки и бессмысленные кусочки, остальное оставляем.
     cleaned = _STRIP.sub("", reply).strip()
@@ -148,3 +157,14 @@ def guard_reply(reply: str, intent: str = "unknown") -> str:
         return line
 
     return reply
+
+
+def tidy_punctuation(reply: str) -> str:
+    """Финальная чистка знаков: «.....» → «...», «!..» → «!», двойные пробелы."""
+
+    if not reply:
+        return reply
+    reply = re.sub(r"\.{4,}", "...", reply)
+    reply = re.sub(r"([!?])\.{2,}", r"\1", reply)
+    reply = re.sub(r"[ \t]{2,}", " ", reply)
+    return reply.strip()

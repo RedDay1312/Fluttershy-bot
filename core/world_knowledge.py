@@ -13,7 +13,7 @@ from datetime import datetime
 from core.everyday import EXTRA_CHARACTERS, extra_character_reply, everyday_reply
 
 _STATUS_Q = re.compile(
-    r"как (у тебя |твои |твоё |твое )?дела|как поживаешь|ты в порядке|как ты( сегодня)?\s*[?.!]?$|как ты\?"
+    r"как (у тебя |твои |твоё |твое )?дела|как поживаешь|как (прошёл|прошел|проходит) (твой )?день|как ты( сегодня)?\s*[?.!]?$|как ты\?"
     r"|что (ты )?делаешь|чем (ты )?занима|что у тебя (сейчас|там)"
 )
 
@@ -146,6 +146,9 @@ def world_reply(text: str, rng=None) -> str | None:
     low = _norm(text)
     rng = rng or random
     if not _QUESTIONISH.search(low):
+        return None
+    # «Кто нарисовал Эквестрию?» — не про факты о стране; отдаём повседневному.
+    if re.search(r"кто (нарисовал|придумал|создал|написал)", low):
         return None
 
     extra = extra_character_reply(text, _IDENTITY_Q, rng=rng)

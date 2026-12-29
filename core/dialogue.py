@@ -28,6 +28,7 @@ from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
 from core.knowledge_base import knowledge_reply
 from core.safety import safety_reply
+from core.reply_guard import tidy_punctuation
 from core.live_info import holiday_reply, weather_reply
 from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
@@ -741,8 +742,9 @@ class DialogueEngine:
         ready_line = False
         if not game_line and not event_line and not interjection_line and not character_line:
             status_line = status_reply(cleaned)
-            if not status_line:
-                world_line = world_reply(cleaned)
+        # Вопрос «кто такой X» отдаём базе знаний, даже если профиль что-то сказал.
+        if not game_line and not event_line and not interjection_line and not status_line:
+            world_line = world_reply(cleaned)
             if not status_line and not world_line:
                 everyday_line = everyday(cleaned)
             if not status_line and not world_line and not everyday_line:
@@ -1009,7 +1011,7 @@ def generate_response(
     interjection_mode: bool = False,
 ) -> str:
 
-    return dialogue_engine.respond(
+    reply = dialogue_engine.respond(
         text=text,
         user_id=user_id,
         username=username,
@@ -1020,3 +1022,4 @@ def generate_response(
         chat_history=chat_history,
         interjection_mode=interjection_mode,
     )
+    return tidy_punctuation(reply)
