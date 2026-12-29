@@ -529,10 +529,13 @@ class DialogueEngine:
 
         return lines.get(category, "")
 
-    def remember_about(self, user_id: str, username: str) -> str:
+    def remember_about(self, user_id: str, username: str, peer_id=None) -> str:
 
         try:
-            facts = memory.get_facts(user_id, limit=12)
+            if peer_id is not None and str(peer_id) != str(user_id):
+                facts = memory.get_chat_facts(user_id, peer_id, limit=12)
+            else:
+                facts = memory.get_facts(user_id, limit=12)
         except Exception:
             facts = []
 
@@ -557,10 +560,13 @@ class DialogueEngine:
             "Расскажешь?"
         )
 
-    def weave_known_fact(self, user_id: str) -> str:
+    def weave_known_fact(self, user_id: str, peer_id=None) -> str:
 
         try:
-            facts = memory.get_facts(user_id, limit=6)
+            if peer_id is not None and str(peer_id) != str(user_id):
+                facts = memory.get_chat_facts(user_id, peer_id, limit=6)
+            else:
+                facts = memory.get_facts(user_id, limit=6)
         except Exception:
             return ""
 
@@ -994,7 +1000,7 @@ class DialogueEngine:
             response = person["line"]
 
         elif asks_name:
-            response = self.remember_about(user_id, username)
+            response = self.remember_about(user_id, username, peer_id=peer_id)
 
         elif use_follow:
             kind = self.followup_kind(cleaned)
@@ -1141,7 +1147,7 @@ class DialogueEngine:
             )
             and random.random() < 0.42
         ):
-            note = self.weave_known_fact(user_id)
+            note = self.weave_known_fact(user_id, peer_id=peer_id)
 
             if note and note not in response:
                 response = f"{response} {note}".strip()
