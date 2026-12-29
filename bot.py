@@ -27,7 +27,7 @@ from core.dialogue import generate_response
 from core.actions import handle_action_command, handle_roleplay_action
 from core.memory import memory
 from core.learning import learn_from_message
-from core.context import add_context_message
+from core.context import add_context_message, context_engine
 from core.personality import personality_engine
 from core.reactions import reaction_engine
 from core.chat_log import record as record_chat, recent as recent_chat, clear as clear_chat
@@ -553,10 +553,24 @@ def get_bot_statistics():
             "reactions": reaction_engine.get_statistics(),
             "personality": personality_engine.get_debug_info(),
             "database": memory.get_statistics(),
+            "context": context_engine.get_statistics(),
         }
     except Exception as error:
         log(f"Ошибка получения статистики: {error}")
         return {}
+
+
+def clear_console_chat(peer_id, user_id):
+    """Сбрасывает тестовую переписку и краткосрочное состояние, не удаляя факты."""
+    peer_key = str(peer_id)
+    user_key = str(user_id)
+    clear_chat(peer_key)
+    memory.clear_history(user_key, peer_id=peer_key)
+    context_engine.clear_context(peer_key, user_key)
+    reaction_engine.peer_traffic.pop(peer_key, None)
+    reaction_engine.peer_last_reply.pop(peer_key, None)
+    reaction_engine.peer_event_reply.pop(peer_key, None)
+    reaction_engine.peer_interjection_time.pop(peer_key, None)
 
 
 def run_console():
@@ -565,7 +579,7 @@ def run_console():
         consider_message=consider_message,
         get_bot_statistics=get_bot_statistics,
         recent_chat=recent_chat,
-        clear_chat=clear_chat,
+        clear_chat=clear_console_chat,
         memory=memory,
         bot_name=BOT_NAME,
         max_message_length=MAX_MESSAGE_LENGTH,
