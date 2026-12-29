@@ -1,5 +1,7 @@
 import re
 
+from core.diagnostics import diagnostics
+
 # ============================================================
 # FLUTTERSHY — DIALOGUE ENGINE
 # ============================================================
@@ -620,6 +622,7 @@ class DialogueEngine:
         intent = intent_result.name
 
         emotion = sentiment["emotion"]
+        diagnostics.event("dialogue_nlp", "classified", {"intent": intent, "intent_confidence": getattr(intent_result, "confidence", None), "emotion": emotion, "cleaned_length": len(cleaned)})
 
         state.history.append({
             "role": "user",
@@ -661,6 +664,13 @@ class DialogueEngine:
         asks_name = any(phrase in cleaned for phrase in NAME_QUESTIONS)
 
         pending = bool(ctx and ctx.get("pending_question"))
+        diagnostics.event("conversation_context", "loaded" if ctx else "empty", {
+            "current_topic": (ctx or {}).get("current_topic"),
+            "recent_topics": (ctx or {}).get("recent_topics", [])[:5],
+            "pending_question": pending,
+            "history_messages": len(context_history),
+            "reply_to": bool(reply_to),
+        })
 
         use_follow = (
             pending
@@ -871,6 +881,63 @@ class DialogueEngine:
                 response += " " + random.choice(extra_questions)
 
 
+        # Записываем, какой обработчик реально победил в цепочке приоритетов.
+        if game_line and not interjection_line and not character_line:
+            selected_route = "quiet_games"
+        elif lore_line and not interjection_line and not character_line:
+            selected_route = "lore"
+        elif math_line:
+            selected_route = "simple_math"
+        elif status_line:
+            selected_route = "status_reply"
+        elif world_line:
+            selected_route = "world_knowledge"
+        elif everyday_line:
+            selected_route = "everyday_or_knowledge"
+        elif person.get("mode") == "replace" and person.get("line") and not asks_name:
+            selected_route = "people_profile"
+        elif asks_name:
+            selected_route = "remember_about_user"
+        elif use_follow:
+            selected_route = "pending_question_followup"
+        elif event_line:
+            selected_route = "event_reply"
+        elif interjection_line:
+            selected_route = "group_interjection"
+        elif character_line:
+            selected_route = "fluttershy_profile"
+        elif mentions_known_pony(text) and mlp_reply:
+            selected_route = "mlp_character_context"
+        elif adult_line:
+            selected_route = "adult_topics"
+        elif topic_line:
+            selected_route = "topic_reactions"
+        elif live_line:
+            selected_route = "liveliness"
+        elif smart_reply:
+            selected_route = "contextual_reply"
+        elif mlp_reply:
+            selected_route = "mlp_contextual_reply"
+        else:
+            selected_route = "generic_fallback"
+
+        diagnostics.event("dialogue_router", "selected", {
+            "route": selected_route,
+            "candidates": {
+                "game": bool(game_line), "lore": bool(lore_line),
+                "math": bool(math_line), "status": bool(status_line),
+                "world": bool(world_line), "everyday": bool(everyday_line),
+                "person": person.get("mode"), "name_question": asks_name,
+                "followup": use_follow, "event": bool(event_line),
+                "interjection": bool(interjection_line),
+                "fluttershy_profile": bool(character_line), "mlp": bool(mlp_reply),
+                "adult": bool(adult_line), "topic": bool(topic_line),
+                "liveliness": bool(live_line), "contextual": bool(smart_reply),
+            },
+            "ready_line": ready_line,
+            "new_facts": len(new_facts or []),
+        })
+
         if new_facts and not ready_line:
             note = self.acknowledge(new_facts[0])
 
@@ -955,7 +1022,14 @@ class DialogueEngine:
     def _finish(self, state, text, response, intent, emotion) -> str:
 
         # Последний контрольный пункт: отговорки и нелепые подстановки не уходят в чат.
+        before_guard = response
         response = guard_reply(response, intent)
+        diagnostics.event("reply_guard", "modified" if response != before_guard else "passed", {
+            "intent": intent,
+            "changed": response != before_guard,
+            "before_length": len(before_guard or ""),
+            "after_length": len(response or ""),
+        })
 
         state.last_response = response
         state.last_intent = intent
