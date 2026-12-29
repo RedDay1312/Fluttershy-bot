@@ -29,6 +29,9 @@ MAX_CONTEXT_AGE = 60 * 60 * 4
 
 SHORT_REPLY_LIMIT = 5
 
+# A short answer must not attach to a stale question from an older exchange.
+PENDING_QUESTION_TTL = 3 * 60
+
 FOLLOW_UP_WORDS = {
     "да",
     "нет",
@@ -196,6 +199,8 @@ class ConversationState:
     last_bot_message: str = ""
 
     pending_question: str = ""
+
+    pending_question_at: float = 0.0
 
     unanswered_question: bool = False
 
@@ -411,13 +416,13 @@ class ContextEngine:
         if "?" in text or "？" in text:
 
             state.pending_question = text
-
+            state.pending_question_at = time.time()
             state.unanswered_question = True
 
         else:
 
             state.pending_question = ""
-
+            state.pending_question_at = 0.0
             state.unanswered_question = False
 
     # --------------------------------------------------------
@@ -464,10 +469,17 @@ class ContextEngine:
 
         follow_up = is_follow_up(text)
 
-        related_to_question = (
+        question_is_fresh = (
             state.unanswered_question
-            and short
+            and state.pending_question_at > 0
+            and time.time() - state.pending_question_at <= PENDING_QUESTION_TTL
         )
+        if state.unanswered_question and not question_is_fresh:
+            state.pending_question = ""
+            state.pending_question_at = 0.0
+            state.unanswered_question = False
+
+        related_to_question = question_is_fresh and short
 
         related_to_previous = (
             previous_user_message is not None
@@ -582,8 +594,20 @@ class ContextEngine:
             ),
             "last_user_message": state.last_user_message,
             "last_bot_message": state.last_bot_message,
-            "pending_question": state.pending_question,
-            "unanswered_question": state.unanswered_question,
+            "pending_question": (
+                state.pending_question
+                if (
+                    state.unanswered_question
+                    and state.pending_question_at > 0
+                    and time.time() - state.pending_question_at <= PENDING_QUESTION_TTL
+                )
+                else ""
+            ),
+            "unanswered_question": (
+                state.unanswered_question
+                and state.pending_question_at > 0
+                and time.time() - state.pending_question_at <= PENDING_QUESTION_TTL
+            ),
             "turn_count": state.turn_count,
             "history": self.get_history(
                 peer_id,
