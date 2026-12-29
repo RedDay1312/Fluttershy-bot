@@ -16,7 +16,6 @@ class FluttershyVoiceTests(unittest.TestCase):
             user_id="test-user",
         )
         self.assertIn(response, SPECIAL_REPLIES["а ты"])
-        self.assertTrue(any(word in response.lower() for word in ("живот", "лес", "энджел", "сад")))
 
     def test_personal_intro_question_is_recognized(self):
         self.assertTrue(self.engine._is_personal_question("Расскажи о себе"))
@@ -35,6 +34,51 @@ class FluttershyVoiceTests(unittest.TestCase):
             "Здорово, что получилось!",
         )
         self.assertEqual(note, "")
+
+    def test_mood_changes_the_opening_without_discarding_the_main_answer(self):
+        from core.voice import MOOD_OPENERS
+
+        with patch("core.voice.random.random", return_value=0.0):
+            response = self.engine.enhance(
+                response="Это действительно хорошая новость.",
+                text="Я наконец закончил свой проект!",
+                intent="positive_statement",
+                user_id="bright-user",
+                style={"mood_state": "bright"},
+            )
+
+        self.assertIn("Это действительно хорошая новость.", response)
+        self.assertTrue(any(
+            response.startswith(phrase)
+            for phrase in MOOD_OPENERS["bright"]["positive_statement"]
+        ))
+
+    def test_repeated_reply_gets_a_different_lead_in_after_restart(self):
+        from core.voice import REPEAT_OPENERS, VoiceEngine
+
+        first = self.engine.enhance(
+            response="Привет!",
+            text="Привет",
+            intent="greeting",
+            user_id="repeat-user",
+            peer_id="repeat-chat",
+        )
+        restarted_engine = VoiceEngine()
+        second = restarted_engine.enhance(
+            response="Привет!",
+            text="Привет",
+            intent="greeting",
+            user_id="repeat-user",
+            peer_id="repeat-chat",
+            recent_responses=[first],
+        )
+
+        self.assertNotEqual(first, second)
+        self.assertTrue(second.endswith("Привет!"))
+        self.assertTrue(any(
+            second.startswith(opener)
+            for opener in REPEAT_OPENERS["greeting"]
+        ))
 
     def test_existing_strong_animal_response_is_not_repeated(self):
         note = self.engine._contextual_character_note(

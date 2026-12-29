@@ -22,6 +22,20 @@ class ProactiveEngineTests(unittest.TestCase):
         self.assertFalse(engine.is_due(peer, now=1_800_000_059))
         self.assertTrue(engine.is_due(peer, now=1_800_000_060))
 
+    def test_mood_modifier_changes_proactive_idle_threshold(self):
+        engine = ProactiveEngine(1, 1, 3)
+        peer = 2_000_000_012
+        start = 1_800_000_000
+        engine.register_activity(peer, now=start)
+        engine._idle_seconds[str(peer)] = 100.0
+
+        self.assertFalse(
+            engine.is_due(peer, now=start + 80, initiative_modifier=0.65)
+        )
+        self.assertTrue(
+            engine.is_due(peer, now=start + 80, initiative_modifier=1.35)
+        )
+
     def test_new_user_message_restarts_idle_timer(self):
         engine = ProactiveEngine(1, 1, 3)
         peer = 2_000_000_004

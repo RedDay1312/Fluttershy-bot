@@ -412,7 +412,9 @@ class VoiceEngine:
 
     def _apply_mood_opener(self, response, intent, key, style, recent_responses=None):
         style = style or {}
-        mood_state = style.get("mood_state", "calm")
+        mood_state = style.get("mood_state")
+        if not mood_state:
+            return response
         pool = MOOD_OPENERS.get(mood_state, {}).get(intent, ())
         if not pool:
             return response

@@ -181,10 +181,11 @@ class PersonalityEngine:
 
         idle_seconds = max(0.0, float(now) - self.last_global_interaction)
         if idle_seconds > 1800:
-            idle_hours = min((idle_seconds - 1800) / 3600.0, 24.0 * 7.0)
+            # Применяем затухание только за прошедший с прошлого обновления
+            # интервал, иначе повторные проверки ускоряли бы одиночество.
             self.mood["loneliness"] = 1.0 - (
                 1.0 - self.mood["loneliness"]
-            ) * math.exp(-0.025 * idle_hours)
+            ) * math.exp(-0.025 * hours)
         else:
             self.mood["loneliness"] = relax(self.mood["loneliness"], 0.15, 0.08)
 
