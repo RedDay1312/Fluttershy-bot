@@ -937,9 +937,11 @@ def run_vk():
                     if not chat_allowed(peer_id, 0):
                         continue
 
+                    initiative_modifier = personality_engine.get_initiative_modifier()
                     if not proactive_engine.is_due(
                         peer_id,
                         quiet_hours=reaction_engine.is_quiet_hours(),
+                        initiative_modifier=initiative_modifier,
                     ):
                         continue
 

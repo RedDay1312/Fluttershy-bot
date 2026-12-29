@@ -149,13 +149,185 @@ def _similarity(left, right):
     return SequenceMatcher(None, left, right).ratio()
 
 
+REPEAT_OPENERS = {
+    "greeting": (
+        "Ой, снова ты! Я рада, что ты заглянул.",
+        "Здравствуй ещё раз. Как хорошо, что ты здесь.",
+        "А, это ты! Я уже успела соскучиться по нашей беседе.",
+        "Привет-привет. Надеюсь, у тебя всё хорошо.",
+    ),
+    "farewell": (
+        "И всё-таки береги себя, хорошо?",
+        "Тогда до встречи. Я буду надеяться, что у тебя всё сложится удачно.",
+        "Не забудь отдохнуть перед следующими делами.",
+    ),
+    "thanks": (
+        "Мне правда приятно, что ты это сказал.",
+        "Ой, я рада, что смогла быть полезной.",
+        "Ты очень добр. Спасибо, что ответил.",
+    ),
+    "sadness": (
+        "Я всё ещё переживаю за тебя.",
+        "Не хочу торопить тебя. Я внимательно слушаю.",
+        "Давай побудем с этим чувством немного, не пытаясь его спрятать.",
+    ),
+    "anger": (
+        "Понимаю, что это всё ещё тебя задевает.",
+        "Давай попробуем взглянуть на случившееся с другой стороны.",
+        "Я не хочу обесценивать твою злость. Расскажи, что задело сильнее всего.",
+    ),
+    "help": (
+        "Давай попробуем подойти к этому с другой стороны.",
+        "Начнём с самого маленького шага, хорошо?",
+        "Я подумала ещё немного. Вот с чего можно начать.",
+    ),
+    "question": (
+        "Хм, я немного поразмыслила над этим.",
+        "Дай мне секунду, я попробую объяснить иначе.",
+        "Кажется, здесь есть ещё один интересный нюанс.",
+    ),
+    "unknown": (
+        "Я всё ещё здесь и слушаю тебя.",
+        "Кажется, за этой мыслью может скрываться что-то ещё.",
+        "Продолжай, мне хочется понять, что ты имеешь в виду.",
+        "Я задумалась над твоими словами.",
+    ),
+    "positive_statement": (
+        "Ой, мне так приятно читать такие новости!",
+        "Вот теперь и у меня настроение стало лучше.",
+        "Хочется порадоваться вместе с тобой.",
+    ),
+    "negative_statement": (
+        "Мне жаль, что это всё ещё тебя тревожит.",
+        "Не стану делать вид, будто это пустяк.",
+        "Я не хочу оставлять твои слова без внимания.",
+    ),
+    "animal": (
+        "Чем больше узнаёшь животных, тем больше понимаешь, какие они разные.",
+        "Мне всегда хочется узнать о них чуточку больше.",
+        "Они умеют удивлять даже в самых обычных мелочах.",
+    ),
+    "joke": (
+        "Хи-хи, я всё ещё улыбаюсь.",
+        "Ой, кажется, ты меня всё-таки рассмешил.",
+        "У этой шутки определённо есть шанс стать любимой.",
+    ),
+}
+
+# Дополнительная интонация зависит от текущего состояния персонажа.
+# Фразы короткие и не заменяют основной ответ, чтобы не терять смысл.
+MOOD_OPENERS = {
+    "bright": {
+        "greeting": (
+            "Ой, как приятно тебя видеть!",
+            "У меня сразу стало чуточку веселее.",
+            "Как хорошо, что ты заглянул!",
+        ),
+        "positive_statement": (
+            "От таких новостей даже мне хочется улыбаться.",
+            "Ой, я искренне за тебя рада!",
+            "Вот это действительно приятно слышать!",
+        ),
+        "thanks": (
+            "Хи-хи, мне очень приятно.",
+            "Ой, ты поднял мне настроение.",
+        ),
+        "joke": (
+            "Хи-хи! Я сегодня особенно легко смеюсь.",
+            "Ой, не удержалась от улыбки.",
+        ),
+        "animal": (
+            "О-о, разговор о животных всегда меня радует!",
+            "Я сразу оживилась — рассказывай!",
+        ),
+    },
+    "anxious": {
+        "greeting": (
+            "Привет... Я сегодня немного волнуюсь, но рада тебя видеть.",
+            "Здравствуй. Надеюсь, у тебя всё спокойно.",
+        ),
+        "question": (
+            "Хм... дай мне секундочку подумать, чтобы не ответить наугад.",
+            "Я немного сомневаюсь, но всё-таки попробую разобраться.",
+        ),
+        "help": (
+            "Давай без спешки, хорошо? Так будет легче всё понять.",
+            "Я постараюсь не растеряться. Покажи, что случилось.",
+        ),
+        "unknown": (
+            "Прости, я немного теряюсь, но хочу тебя правильно понять.",
+            "Я внимательно слушаю. Просто мне нужно чуть больше времени.",
+        ),
+    },
+    "tired": {
+        "greeting": (
+            "Привет... Я сегодня немного притихла, но рада тебе.",
+            "Ой, здравствуй. День у меня выдался спокойный, но длинный.",
+        ),
+        "question": (
+            "Я сегодня немного медленнее соображаю, но давай подумаем.",
+            "Хм... попробую собраться с мыслями.",
+        ),
+        "help": (
+            "Давай по одному шагу. Так будет проще.",
+            "Я немного устала, но всё равно постараюсь помочь.",
+        ),
+        "unknown": (
+            "Я сегодня немного задумчивая. Продолжай, я слушаю.",
+            "М-м... я здесь. Просто собираюсь с мыслями.",
+        ),
+    },
+    "lonely": {
+        "greeting": (
+            "Ой, как хорошо, что ты заглянул.",
+            "Я уже успела соскучиться по разговорам.",
+            "Мне приятно, что здесь кто-то есть.",
+        ),
+        "unknown": (
+            "Мне приятно, что ты решил поговорить именно сейчас.",
+            "Я рада, что мы можем немного поболтать.",
+        ),
+        "positive_statement": (
+            "Хочется разделить с тобой эту радость.",
+            "Так приятно, когда есть с кем поделиться хорошими новостями.",
+        ),
+    },
+    "sad": {
+        "sadness": (
+            "Я сегодня немного тише обычного, но хочу тебя выслушать.",
+            "Мне самой сейчас хочется спокойствия. Давай поговорим бережно.",
+        ),
+        "negative_statement": (
+            "Я не стану торопить тебя. Давай спокойно поговорим.",
+            "Мне хочется отнестись к твоим словам особенно бережно.",
+        ),
+    },
+    "calm": {
+        "question": (
+            "Давай спокойно разберёмся.",
+            "Не будем торопиться с выводами.",
+        ),
+        "help": (
+            "Давай без спешки, шаг за шагом.",
+            "Сначала разберём самое важное.",
+        ),
+        "anger": (
+            "Попробуем спокойно отделить факты от эмоций.",
+            "Я не хочу спорить с тобой. Давай разберёмся.",
+        ),
+    },
+}
+
+
 class VoiceEngine:
-    """Добавляет тематическую реакцию и следит за повторами в рамках сессии."""
+    """Добавляет эмоциональную интонацию и снижает повторяемость ответов."""
 
     def __init__(self):
-        self.recent = defaultdict(lambda: deque(maxlen=12))
+        self.recent = defaultdict(lambda: deque(maxlen=14))
         self.used_questions = defaultdict(lambda: deque(maxlen=8))
         self.used_rephrasings = defaultdict(lambda: deque(maxlen=8))
+        self.used_repeat_openers = defaultdict(lambda: deque(maxlen=8))
+        self.used_mood_openers = defaultdict(lambda: deque(maxlen=8))
 
     @staticmethod
     def _topic_question(text):
@@ -171,25 +343,43 @@ class VoiceEngine:
         used.append(choice)
         return choice
 
-    def _rephrase_if_needed(self, response, intent, key):
+    def _rephrase_if_needed(self, response, intent, key, recent_responses=None):
         recent = list(self.recent[key])
+        recent.extend(str(item) for item in (recent_responses or []) if item)
+        recent = recent[-12:]
         repeated = any(
-            response == previous or _similarity(response, previous) >= 0.88
-            for previous in recent[-6:]
+            response == previous or _similarity(response, previous) >= 0.90
+            for previous in recent[-8:]
         )
         if not repeated:
             return response
 
         pool = REPHRASINGS.get(intent) or REPHRASINGS["unknown"]
-        alternative = self._pick_fresh(pool, self.used_rephrasings[key])
-        if alternative not in recent:
-            return alternative
+        # Подменяем ответ только тогда, когда это одна из наших общих реплик.
+        # Специализированные ответы с фактами и контекстом не затираем.
+        if any(_similarity(response, candidate) >= 0.90 for candidate in pool):
+            fresh = [
+                candidate for candidate in pool
+                if not any(_similarity(candidate, previous) >= 0.86 for previous in recent)
+            ]
+            if fresh:
+                return self._pick_fresh(fresh, self.used_rephrasings[key])
 
-        # Если все короткие варианты уже встречались, выбираем наименее похожий.
-        return min(pool, key=lambda item: max(
-            (_similarity(item, previous) for previous in recent[-6:]),
-            default=0.0,
-        ))
+        openers = REPEAT_OPENERS.get(intent) or REPEAT_OPENERS["unknown"]
+        fresh_openers = [
+            opener for opener in openers
+            if opener not in self.used_repeat_openers[key]
+            and not any(str(previous).startswith(opener) for previous in recent)
+        ]
+        if not fresh_openers:
+            fresh_openers = [
+                opener for opener in openers
+                if not any(str(previous).startswith(opener) for previous in recent[-4:])
+            ]
+        if not fresh_openers:
+            fresh_openers = list(openers)
+        opener = self._pick_fresh(fresh_openers, self.used_repeat_openers[key])
+        return f"{opener} {response}"
 
     @staticmethod
     def _is_personal_question(text):
@@ -220,23 +410,87 @@ class VoiceEngine:
 
         return ""
 
-    def enhance(self, response, text, intent, user_id, style=None):
+    def _apply_mood_opener(self, response, intent, key, style, recent_responses=None):
+        style = style or {}
+        mood_state = style.get("mood_state", "calm")
+        pool = MOOD_OPENERS.get(mood_state, {}).get(intent, ())
+        if not pool:
+            return response
+
+        # Не накладываем бодрую интонацию на чужую грусть или злость.
+        if mood_state == "bright" and intent in {"sadness", "negative_statement", "anger"}:
+            return response
+
+        probabilities = {
+            "bright": 0.28,
+            "anxious": 0.24,
+            "tired": 0.26,
+            "lonely": 0.24,
+            "sad": 0.20,
+            "calm": 0.14,
+        }
+        probability = probabilities.get(mood_state, 0.0)
+        if random.random() >= probability:
+            return response
+
+        recent = list(self.recent[key])
+        recent.extend(str(item) for item in (recent_responses or []) if item)
+        recent = recent[-12:]
+        fresh = [
+            phrase for phrase in pool
+            if phrase not in self.used_mood_openers[key]
+            and not any(str(previous).startswith(phrase) for previous in recent)
+        ]
+        if not fresh:
+            fresh = [
+                phrase for phrase in pool
+                if not any(str(previous).startswith(phrase) for previous in recent[-5:])
+            ]
+        if not fresh:
+            return response
+
+        phrase = self._pick_fresh(fresh, self.used_mood_openers[key])
+        return f"{phrase} {response}"
+
+    @staticmethod
+    def _recent_response_texts(recent_responses):
+        return [
+            str(item).strip()
+            for item in (recent_responses or [])
+            if isinstance(item, str) and item.strip()
+        ]
+
+    def enhance(
+        self,
+        response,
+        text,
+        intent,
+        user_id,
+        style=None,
+        peer_id=None,
+        recent_responses=None,
+    ):
         if not response:
             return response
 
-        key = str(user_id)
+        key = f"{peer_id or 'default'}:{user_id}"
+        recent_responses = self._recent_response_texts(recent_responses)
 
         # Вопросы о самой Флаттершай должны получать личный ответ, а не
         # очередную универсальную реплику из пула unknown.
         if self._is_personal_question(text):
-            response = self._pick_fresh(SPECIAL_REPLIES["а ты"], self.used_rephrasings[key])
-            self.recent[key].append(response)
-            return response
+            response = self._pick_fresh(
+                SPECIAL_REPLIES["а ты"],
+                self.used_rephrasings[key],
+            )
+        else:
+            response = self._rephrase_if_needed(
+                str(response).strip(),
+                intent,
+                key,
+                recent_responses=recent_responses,
+            )
 
-        response = self._rephrase_if_needed(str(response).strip(), intent, key)
-
-        # Характерная позиция проявляется только там, где тема действительно
-        # её затрагивает. Не добавляем такие ремарки к фактическим ответам.
         character_note = self._contextual_character_note(text, response)
         if character_note and random.random() < 0.72:
             response = response.rstrip() + " " + character_note
@@ -254,7 +508,14 @@ class VoiceEngine:
                 question = self._pick_fresh(questions, self.used_questions[key])
                 response = response.rstrip() + " " + question
 
-        # Робость должна быть слышна, но не превращаться в заикание в каждой реплике.
+        response = self._apply_mood_opener(
+            response,
+            intent,
+            key,
+            style,
+            recent_responses=recent_responses,
+        )
+
         shyness = float((style or {}).get("shyness", 0.0) or 0.0)
         confidence = float((style or {}).get("confidence", 0.35) or 0.35)
         if shyness > 0.72 and confidence < 0.45 and random.random() < 0.10:

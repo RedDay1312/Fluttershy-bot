@@ -333,6 +333,7 @@ class ProactiveEngine:
         *,
         is_group: bool = True,
         quiet_hours: bool = False,
+        initiative_modifier: float = 1.0,
     ) -> bool:
         if not is_group or not self.is_group_peer(peer_id) or quiet_hours:
             return False
@@ -356,7 +357,11 @@ class ProactiveEngine:
             if stored_day == today and count >= self.daily_limit:
                 return False
 
-            return current - last_activity >= idle_seconds
+            try:
+                initiative = max(0.65, min(1.35, float(initiative_modifier)))
+            except (TypeError, ValueError):
+                initiative = 1.0
+            return current - last_activity >= idle_seconds / initiative
 
     def mark_sent(self, peer_id, now: float | None = None) -> None:
         key = str(peer_id)

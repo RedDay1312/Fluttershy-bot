@@ -369,7 +369,8 @@ class DialogueEngine:
     def choose_response(
         self,
         intent: str,
-        user_id: str
+        user_id: str,
+        peer_id: str | None = None,
     ) -> str:
 
         # Старые фразы плюс общий пул по интенту: реплик много, повторы реже.
@@ -377,14 +378,32 @@ class DialogueEngine:
         extra = GENERIC.get(intent) or GENERIC["unknown"]
         options = without_stalls(list(dict.fromkeys(list(base) + list(extra))))
 
-        used = self.used_responses[user_id]
+        history_key = (str(peer_id or ""), str(user_id))
+        used = self.used_responses[history_key]
+        persisted_responses = set()
+        try:
+            stored_history = memory.get_history(
+                user_id,
+                limit=24,
+                peer_id=peer_id,
+            )
+            persisted_responses = {
+                str(item.get("content") or "").strip()
+                for item in stored_history
+                if item.get("role") in {"assistant", "bot"}
+            }
+        except Exception:
+            # Диалог не должен ломаться, если SQLite временно недоступна.
+            persisted_responses = set()
 
         available = [
             response
             for response in options
-            if response not in used
+            if response not in used and response not in persisted_responses
         ]
 
+        if not available:
+            available = [response for response in options if response not in used]
         if not available:
             available = options
 
@@ -895,7 +914,7 @@ class DialogueEngine:
             response = mlp_reply
 
         else:
-            response = self.choose_response(intent, user_id)
+            response = self.choose_response(intent, user_id, peer_id=peer_id)
 
             grounded = _diagnostic_call(
                 "ground_open_reply",
@@ -1031,6 +1050,21 @@ class DialogueEngine:
                 response = f"{first}... {response}"
 
         if not game_line and not ready_line:
+            recent_responses = []
+            try:
+                stored_history = memory.get_history(
+                    user_id,
+                    limit=16,
+                    peer_id=peer_id,
+                )
+                recent_responses = [
+                    str(item.get("content") or "")
+                    for item in stored_history
+                    if item.get("role") in {"assistant", "bot"} and item.get("content")
+                ]
+            except Exception:
+                recent_responses = []
+
             response = _diagnostic_call(
                 "voice_engine",
                 voice_engine.enhance,
@@ -1038,6 +1072,8 @@ class DialogueEngine:
                 text=text,
                 intent=intent,
                 user_id=user_id,
+                peer_id=peer_id,
+                recent_responses=recent_responses,
                 style=style,
             )
 
