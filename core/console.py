@@ -2,7 +2,6 @@
 
 import json
 import os
-import shlex
 from datetime import datetime
 
 
@@ -208,7 +207,12 @@ def run_console(consider_message, get_bot_statistics, recent_chat, clear_chat,
                 print(f"[CONSOLE ERROR] Не удалось очистить историю: {type(error).__name__}: {error}")
             continue
 
-        if raw.startswith("/") and command not in {"/say"}:
+        if command == "/say":
+            raw = argument
+            if not raw:
+                print("Использование: /say ТЕКСТ")
+                continue
+        elif raw.startswith("/"):
             print(f"Неизвестная команда: {command}. Введите /help.")
             continue
 
