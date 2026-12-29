@@ -741,8 +741,9 @@ class DialogueEngine:
         ready_line = False
         if not game_line and not event_line and not interjection_line and not character_line:
             status_line = status_reply(cleaned)
-            if not status_line:
-                world_line = world_reply(cleaned)
+        # Вопрос «кто такой X» отдаём базе знаний, даже если профиль что-то сказал.
+        if not game_line and not event_line and not interjection_line and not status_line:
+            world_line = world_reply(cleaned)
             if not status_line and not world_line:
                 everyday_line = everyday(cleaned)
             if not status_line and not world_line and not everyday_line:

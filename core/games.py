@@ -25,7 +25,7 @@ PLAY_REQUESTS = (
 )
 
 # Шанс предложить игру самой, когда она и так отвечает. Редко.
-OFFER_CHANCE = 0.03
+OFFER_CHANCE = 0.0
 COOLDOWN_TURNS = 18
 
 QUIET_INTENTS = {

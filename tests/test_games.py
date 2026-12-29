@@ -39,7 +39,8 @@ class GameTests(unittest.TestCase):
             first = engine.offer("привет", "g4", "room", "greeting", "neutral")
         second = engine.offer("как дела", "g4", "room", "mood", "neutral")
         third = engine.offer("просто сижу", "g4", "room", "unknown", "neutral")
-        self.assertIsNotNone(first)
+        # Случайных загадок больше нет: без просьбы игра сама не начинается.
+        self.assertIsNone(first)
         # Короткая реплика не по теме снимает незаконченную загадку без новой загадки:
         # раньше «нет»-реплика сама была загадкой и выглядела как бред.
         self.assertIsNone(second)
