@@ -25,7 +25,7 @@ from core.signature_lines import signature_line_engine
 from core.episode_quotes import episode_quote_engine
 from core.people import people_engine
 from core.games import quiet_games
-from core.events import event_aside, event_reply
+from core.events import event_reply
 from core.lore import lore_reply
 from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
@@ -1168,11 +1168,6 @@ class DialogueEngine:
                 and person["line"] not in response
             ):
                 response = f"{response} {person['line']}".strip()
-
-        if not event_line and not ready_line:
-            aside = _diagnostic_call("event_aside", event_aside, text)
-            if aside and aside not in response:
-                response = f"{response.rstrip()} {aside}".strip()
 
         # Тяжёлые слова о себе: ответ безопасности важнее всего остального.
         if safety_line:
