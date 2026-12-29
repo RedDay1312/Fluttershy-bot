@@ -26,7 +26,7 @@ from core.interjections import InterjectionEngine, has_interjection_opportunity
 _PROFANITY_RE = re.compile(
     r"\b(?:бля(?:дь|ть|ха)|бляд\w*|пизд\w*|хуй\w*|ху[еяию]\w*|"
     r"еба?\w*|ёба?\w*|заеб\w*|охуе\w*|нахуй|нахер|сука\w*|"
-    r"мудак\w*|гандон\w*|говн\w*|дерьм\w*|сран\w*|мраз\w*)\\b",
+    r"мудак\w*|гандон\w*|говн\w*|дерьм\w*|сран\w*|мраз\w*)\b",
     re.IGNORECASE,
 )
 _PROFANITY_FILLER = {"ну", "да", "нет", "вот", "это", "просто", "же", "блин", "капец", "пипец"}
