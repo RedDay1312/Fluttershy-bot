@@ -745,8 +745,18 @@ class DialogueEngine:
                 "emotion": emotion,
             })
             return self._finish(
-                state, text, str(ollama_response).strip(), intent, emotion
+                state, text, str(ollama_response).strip(), intent, emotion,
+                apply_guard=False,
             )
+
+        # Не переключаем обычный разговор на старые шаблонные ответы, если
+        # локальная модель недоступна. Специальные обработчики памяти, погоды,
+        # праздников и безопасности выше продолжают работать.
+        diagnostics.event("dialogue_router", "skipped", {
+            "route": "ollama_unavailable",
+            "legacy_fallback": False,
+        })
+        return None
 
         # Цитата из сообщения, на которое ответили, становится явным
         # контекстом для локального анализатора диалога.
@@ -1222,17 +1232,23 @@ class DialogueEngine:
 
         return self._finish(state, text, response, intent, emotion)
 
-    def _finish(self, state, text, response, intent, emotion) -> str:
+    def _finish(
+        self, state, text, response, intent, emotion, *, apply_guard: bool = True
+    ) -> str:
 
-        # Последний контрольный пункт: отговорки и нелепые подстановки не уходят в чат.
-        before_guard = response
-        response = guard_reply(response, intent)
-        diagnostics.event("reply_guard", "modified" if response != before_guard else "passed", {
-            "intent": intent,
-            "changed": response != before_guard,
-            "before_length": len(before_guard or ""),
-            "after_length": len(response or ""),
-        })
+        # Старый guard подменял некоторые ответы модели готовыми фразами из
+        # прежнего шаблонного движка. Для Ollama сохраняем собственный ответ.
+        if apply_guard:
+            before_guard = response
+            response = guard_reply(response, intent)
+            diagnostics.event("reply_guard", "modified" if response != before_guard else "passed", {
+                "intent": intent,
+                "changed": response != before_guard,
+                "before_length": len(before_guard or ""),
+                "after_length": len(response or ""),
+            })
+        else:
+            response = tidy_punctuation(response)
 
         state.last_response = response
         state.last_intent = intent
@@ -1294,7 +1310,7 @@ def generate_response(
     reply_to: dict | None = None,
     chat_history: list | None = None,
     interjection_mode: bool = False,
-) -> str:
+) -> str | None:
 
     reply = dialogue_engine.respond(
         text=text,
