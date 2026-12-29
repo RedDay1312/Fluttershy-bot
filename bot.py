@@ -850,7 +850,7 @@ def run_vk():
                 trace(f"молчит: reason={getattr(decision, 'reason', '?')}")
                 return
 
-            trace(f"отправка: reason={getattr(decision, 'reason', '?')} text={response[:140]!r}")
+            trace(f"отправка: reason={getattr(decision, 'reason', '?')} response_length={len(response)}")
 
             delay = getattr(decision, "delay", 1.2) or 1.2
             delay = max(MIN_REPLY_DELAY, min(MAX_REPLY_DELAY, delay))
