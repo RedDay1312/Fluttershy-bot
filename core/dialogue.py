@@ -28,6 +28,7 @@ from core.reply_guard import guard_reply, simple_math_reply
 from core.world_knowledge import everyday, status_reply, world_reply
 from core.knowledge_base import knowledge_reply
 from core.safety import safety_reply
+from core.generic_pool import GENERIC, without_stalls
 from core.direct_answers import direct_reply
 from core.reply_guard import tidy_punctuation
 from core.live_info import holiday_reply, weather_reply
@@ -348,10 +349,10 @@ class DialogueEngine:
         user_id: str
     ) -> str:
 
-        options = DIALOGUES.get(
-            intent,
-            DIALOGUES["unknown"]
-        )
+        # Старые фразы плюс общий пул по интенту: реплик много, повторы реже.
+        base = DIALOGUES.get(intent, DIALOGUES["unknown"])
+        extra = GENERIC.get(intent) or GENERIC["unknown"]
+        options = without_stalls(list(dict.fromkeys(list(base) + list(extra))))
 
         used = self.used_responses[user_id]
 
