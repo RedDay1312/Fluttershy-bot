@@ -89,3 +89,46 @@ def test_laugh_emoji_gets_reaction():
     from core.liveliness import liveliness_reply
     line = liveliness_reply("😂😂", "emoji-laugh", random.Random(1), chance=1.0, now=1000)
     assert line and "смешно" in line
+
+
+
+def test_weather_tomorrow_uses_daily_forecast(monkeypatch):
+    monkeypatch.setenv("FLUTTERSHY_LAT", "60.17")
+    monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
+    if live._weather_cache is not None:
+        live._weather_cache.clear()
+
+    payload = {
+        "current": {
+            "temperature_2m": -3.4,
+            "weather_code": 71,
+            "wind_speed_10m": 4.2,
+        },
+        "daily": {
+            "temperature_2m_min": [-4.0, -8.0],
+            "temperature_2m_max": [1.0, -2.0],
+            "precipitation_probability_max": [25, 80],
+            "weather_code": [71, 71],
+        },
+    }
+
+    line = live.weather_reply("какая погода завтра?", fetch=lambda lat, lon: payload)
+    assert "Завтра" in line
+    assert "от -8 до -2°" in line
+    assert "80%" in line
+
+
+def test_weather_invalid_coordinates_do_not_crash(monkeypatch):
+    monkeypatch.setenv("FLUTTERSHY_LAT", "not-a-number")
+    monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
+
+    line = live.weather_reply("какая погода сейчас?")
+    assert "некорректны" in line
+
+
+def test_weather_out_of_range_coordinates_are_rejected(monkeypatch):
+    monkeypatch.setenv("FLUTTERSHY_LAT", "120")
+    monkeypatch.setenv("FLUTTERSHY_LON", "24.94")
+
+    line = live.weather_reply("какая погода сейчас?")
+    assert "допустимые пределы" in line

@@ -152,3 +152,37 @@ class CrowdTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_passive_reply_chance_config_controls_base_probability(monkeypatch):
+    from core import reactions
+    from core.reactions import ReactionEngine
+
+    monkeypatch.setattr(reactions, "PASSIVE_REPLY_CHANCE", 0.10)
+    engine_a = ReactionEngine()
+    monkeypatch.setattr(engine_a, "detect_intent", lambda _text: ("unknown", 1.0))
+    monkeypatch.setattr(engine_a, "detect_emotion", lambda _text: "neutral")
+    monkeypatch.setattr(engine_a, "is_quiet_hours", lambda: False)
+    monkeypatch.setattr(reactions.random, "random", lambda: 1.0)
+    first = engine_a.evaluate(
+        "обычное сообщение для проверки вероятности",
+        user_id="passive-a",
+        peer_id="passive-peer-a",
+        chat_history=[],
+    ).priority
+
+    monkeypatch.setattr(reactions, "PASSIVE_REPLY_CHANCE", 0.20)
+    engine_b = ReactionEngine()
+    monkeypatch.setattr(engine_b, "detect_intent", lambda _text: ("unknown", 1.0))
+    monkeypatch.setattr(engine_b, "detect_emotion", lambda _text: "neutral")
+    monkeypatch.setattr(engine_b, "is_quiet_hours", lambda: False)
+    second = engine_b.evaluate(
+        "обычное сообщение для проверки вероятности",
+        user_id="passive-b",
+        peer_id="passive-peer-b",
+        chat_history=[],
+    ).priority
+
+    assert first > 0
+    assert second == first * 2

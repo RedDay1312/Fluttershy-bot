@@ -39,6 +39,13 @@ def log(message):
     print(f"[FLUTTERSHY] {message}", flush=True)
 
 
+def trace(message):
+    """Подробная трассировка выключена по умолчанию; включается через FLUTTERSHY_DEBUG=1."""
+    enabled = os.getenv("FLUTTERSHY_DEBUG", "").strip().lower()
+    if enabled in {"1", "true", "yes", "on"}:
+        log(f"[DEBUG] {message}")
+
+
 # OrderedDict сохраняет порядок вставки — вытесняем самые старые ключи,
 # а не очищаем всю защиту от дублей разом.
 processed_messages = OrderedDict()
@@ -313,7 +320,7 @@ async def fetch_reply_payload(message):
     try:
         response = await ctx_api.messages.get_by_id(message_ids=[msg_id])
     except Exception as error:
-        log(f"[TRACE] messages.getById не удался для {msg_id}: {error}")
+        log(f"Не удалось дочитать цитату {msg_id}: {error}")
         return None
 
     # У словаря getattr(…, "items") вернул бы метод dict.items, поэтому сначала проверяем dict.
@@ -352,18 +359,35 @@ THREAD_WINDOW_SECONDS = 120
 _last_bot_talk: dict = {}
 
 
-def remember_bot_talk(peer_id, user_id) -> None:
-    _last_bot_talk[(str(peer_id), str(user_id))] = time.time()
+def remember_bot_talk(peer_id, user_id=None) -> None:
+    """Запоминает ответ человеку или общий вопрос, адресованный всей беседе."""
+    user_key = "*" if user_id is None else str(user_id)
+    _last_bot_talk[(str(peer_id), user_key)] = time.time()
 
 
 def continues_thread(peer_id, user_id, text) -> bool:
-    """Короткая реплика сразу после ответа боту этому же человеку."""
+    """Проверяет короткое продолжение личной или общей беседы."""
 
-    last = _last_bot_talk.get((str(peer_id), str(user_id)))
-    if last is None or time.time() - last > THREAD_WINDOW_SECONDS:
+    now = time.time()
+    user_key = (str(peer_id), str(user_id))
+    last = _last_bot_talk.get(user_key)
+
+    if last is not None and now - last <= THREAD_WINDOW_SECONDS:
+        return len((text or "").split()) <= 12
+
+    # Инициативный вопрос адресован всей группе. Считаем прямым только
+    # первый содержательный ответ, чтобы не перехватывать все сообщения чата.
+    group_key = (str(peer_id), "*")
+    group_last = _last_bot_talk.get(group_key)
+    words = len((text or "").split())
+
+    if group_last is None or now - group_last > THREAD_WINDOW_SECONDS:
+        return False
+    if not 0 < words <= 20:
         return False
 
-    return len((text or "").split()) <= 12
+    _last_bot_talk.pop(group_key, None)
+    return True
 
 
 def tags_bot(raw_text, bot_group_id) -> bool:
@@ -424,8 +448,8 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         chat_history=chat_history,
     )
 
-    log(
-        f"[TRACE] решение peer={peer_id} user={username!r} "
+    trace(
+        f"решение peer={peer_id} user={username!r} "
         f"should={decision.should_reply} reason={decision.reason} "
         f"intent={decision.intent} emotion={decision.emotion} "
         f"addressed_by_reply={addressed_extra}"
@@ -497,7 +521,6 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
     )
 
     record_chat(peer_id, BOT_NAME, response, is_bot=True)
-    remember_bot_talk(peer_id, user_id)
 
     add_bot_context(
         peer_id,
@@ -717,7 +740,7 @@ def run_vk():
                 if fetched_reply:
                     reply_source = _ReplyHolder(fetched_reply)
                     has_reply = True
-                    log("[TRACE] цитата дочитана через messages.getById")
+                    trace("цитата дочитана через messages.getById")
 
             raw_text = getattr(message, "text", "") or ""
             has_club_tag = bool(re.search(r"\[club\d+\|", raw_text))
@@ -735,13 +758,13 @@ def run_vk():
             # не совпасть с алиасами, поэтому смотрим на сам ID.
             is_tagged_bot = tags_bot(raw_text, bot_group_id)
             if has_club_tag and bot_group_id is None:
-                log("[TRACE] тег сообщества есть, но ID сообщества не определён")
+                trace("тег сообщества есть, но ID сообщества не определён")
 
             in_thread = continues_thread(peer_id, user_id, text)
             addressed_by_message = is_reply_to_bot or is_tagged_bot or in_thread
 
-            log(
-                f"[TRACE] вход peer={peer_id} from={user_id} private={private} "
+            trace(
+                f"вход peer={peer_id} from={user_id} private={private} "
                 f"reply={has_reply} reply_to_bot={is_reply_to_bot} tagged_bot={is_tagged_bot} "
                 f"bot_group_id={bot_group_id} text={text[:80]!r}"
             )
@@ -772,6 +795,8 @@ def run_vk():
                 delay = random.uniform(MIN_REPLY_DELAY, MAX_REPLY_DELAY)
                 await asyncio.sleep(delay)
                 await message.answer(action_response)
+                remember_bot_talk(peer_id, user_id)
+                remember_bot_spoke(peer_id)
                 return
 
             # Тяжёлая синхронная цепочка (SQLite, NLP, диалог) — в отдельном
@@ -788,16 +813,17 @@ def run_vk():
             )
 
             if not response:
-                log(f"[TRACE] молчит: reason={getattr(decision, 'reason', '?')}")
+                trace(f"молчит: reason={getattr(decision, 'reason', '?')}")
                 return
 
-            log(f"[TRACE] отправка: reason={getattr(decision, 'reason', '?')} text={response[:140]!r}")
+            trace(f"отправка: reason={getattr(decision, 'reason', '?')} text={response[:140]!r}")
 
             delay = getattr(decision, "delay", 1.2) or 1.2
             delay = max(MIN_REPLY_DELAY, min(MAX_REPLY_DELAY, delay))
 
             await asyncio.sleep(delay)
             await message.answer(response)
+            remember_bot_talk(peer_id, user_id)
             remember_bot_spoke(peer_id)
 
         except Exception as error:
@@ -836,6 +862,8 @@ def run_vk():
                         random_id=random.randint(1, 2**31 - 1),
                     )
 
+                    remember_bot_talk(peer_id)
+                    remember_bot_spoke(peer_id)
                     proactive_engine.mark_sent(peer_id)
                     record_chat(peer_id, BOT_NAME, starter, is_bot=True)
                     log(f"{BOT_NAME} [сама начала разговор]: {starter[:140]}")

@@ -108,3 +108,34 @@ def test_math_still_answers_real_questions():
     from core.reply_guard import simple_math_reply
     assert simple_math_reply("сколько будет 2+2?") is not None
     assert simple_math_reply("2+2=?") is not None
+
+
+
+def test_proactive_group_thread_is_consumed_by_first_reply():
+    bot.remember_bot_talk("peer-proactive", None)
+    reply = " ".join(["слово"] * 18)
+
+    assert bot.continues_thread("peer-proactive", "user-a", reply) is True
+    assert bot.continues_thread("peer-proactive", "user-b", "а ты?") is False
+
+
+def test_proactive_group_thread_does_not_consume_long_unrelated_message():
+    bot.remember_bot_talk("peer-proactive-long", None)
+    unrelated = " ".join(["слово"] * 25)
+
+    assert bot.continues_thread("peer-proactive-long", "user-a", unrelated) is False
+    assert bot.continues_thread("peer-proactive-long", "user-b", "а ты?") is True
+
+
+def test_trace_logging_is_disabled_by_default(monkeypatch, capsys):
+    monkeypatch.delenv("FLUTTERSHY_DEBUG", raising=False)
+
+    bot.trace("подробная информация")
+    assert capsys.readouterr().out == ""
+
+
+def test_trace_logging_can_be_enabled(monkeypatch, capsys):
+    monkeypatch.setenv("FLUTTERSHY_DEBUG", "1")
+
+    bot.trace("подробная информация")
+    assert "[DEBUG] подробная информация" in capsys.readouterr().out

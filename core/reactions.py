@@ -10,7 +10,8 @@ from config import (
     BOT_NAME,
     BOT_ALIASES,
     QUIET_HOURS,
-    PERSONALITY
+    PERSONALITY,
+    PASSIVE_REPLY_CHANCE,
 )
 
 from core.intents import classify_intent
@@ -368,7 +369,9 @@ class ReactionEngine:
         quiet_multiplier = 0.35 if self.is_quiet_hours() else 1.0
         # В обычном темпе Флаттершай заметнее участвует в разговоре,
         # но в быстром потоке сообщений всё ещё не перебивает людей.
-        chance = (0.045 if crowded else 0.15) * quiet_multiplier
+        passive_chance = max(0.0, min(1.0, float(PASSIVE_REPLY_CHANCE)))
+        # Сохраняем отдельный штраф за быстрый поток сообщений в беседе.
+        chance = passive_chance * (0.30 if crowded else 1.0) * quiet_multiplier
 
         # Характер влияет на желание общаться
         sociability = self.personality.get(

@@ -24,7 +24,10 @@ try:
 except ImportError:
     httpx = None
 
-_WEATHER_Q = re.compile(r"какая погода|погода (сегодня|сейчас|завтра)?|что с погодой|будет ли дождь|какая температура")
+_WEATHER_Q = re.compile(
+    r"какая погода|погода(?: сегодня| сейчас| завтра)?|прогноз погоды|"
+    r"что с погодой|будет ли дождь|какая температура"
+)
 _HOLIDAY_Q = re.compile(r"какой (сегодня )?праздник|какой сегодня праздник|сегодня праздник|праздник сегодня")
 
 
@@ -38,6 +41,8 @@ def _fetch_weather(lat: float, lon: float) -> dict | None:
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,weather_code,wind_speed_10m",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+        "forecast_days": 2,
         "timezone": "auto",
     }
     try:
@@ -51,7 +56,7 @@ def _fetch_weather(lat: float, lon: float) -> dict | None:
                 data = json.loads(response.read().decode("utf-8"))
     except Exception:
         return None
-    return data.get("current")
+    return data
 
 
 def _describe(code: int) -> str:
@@ -71,7 +76,8 @@ def _describe(code: int) -> str:
 
 
 def weather_reply(text: str, fetch=_fetch_weather) -> str | None:
-    if not _WEATHER_Q.search(_norm(text)):
+    normalized = _norm(text)
+    if not _WEATHER_Q.search(normalized):
         return None
 
     lat = os.getenv("FLUTTERSHY_LAT", "").strip()
@@ -79,17 +85,69 @@ def weather_reply(text: str, fetch=_fetch_weather) -> str | None:
     if not lat or not lon:
         return "Я не знаю, где ты, поэтому не могу посмотреть погоду. Выгляни в окно или проверь прогноз."
 
+    try:
+        latitude, longitude = float(lat), float(lon)
+    except (TypeError, ValueError, OverflowError):
+        return "Координаты погоды в настройках некорректны. Проверь FLUTTERSHY_LAT и FLUTTERSHY_LON."
+
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return "Координаты погоды в настройках выходят за допустимые пределы. Проверь FLUTTERSHY_LAT и FLUTTERSHY_LON."
+
     key = (lat, lon)
-    current = _weather_cache.get(key) if _weather_cache is not None else None
-    if current is None:
-        current = fetch(float(lat), float(lon))
-        if current and _weather_cache is not None:
-            _weather_cache[key] = current
-    if not current:
+    payload = _weather_cache.get(key) if _weather_cache is not None else None
+    if payload is None:
+        try:
+            payload = fetch(latitude, longitude)
+        except Exception:
+            payload = None
+        if payload and _weather_cache is not None:
+            _weather_cache[key] = payload
+
+    if not isinstance(payload, dict) or not payload:
         return "Сейчас не получается узнать погоду. Попробуй чуть позже или посмотри в приложении."
 
-    temp = round(current.get("temperature_2m", 0))
-    wind = round(current.get("wind_speed_10m", 0))
+    # Поддерживаем и старый формат fetch с плоским current-словарём:
+    # это сохраняет совместимость с пользовательскими интеграциями и тестами.
+    current = payload.get("current")
+    if not isinstance(current, dict):
+        current = payload
+
+    asks_tomorrow = "завтра" in normalized or (
+        "будет ли дождь" in normalized
+        and "сегодня" not in normalized
+        and "сейчас" not in normalized
+    )
+
+    if asks_tomorrow:
+        daily = payload.get("daily")
+        if not isinstance(daily, dict):
+            return "Для прогноза на завтра сейчас не хватает данных. Попробуй посмотреть прогноз чуть позже."
+
+        def daily_value(name):
+            values = daily.get(name)
+            if not isinstance(values, list) or len(values) < 2:
+                return None
+            return values[1]
+
+        low_temp = daily_value("temperature_2m_min")
+        high_temp = daily_value("temperature_2m_max")
+        weather_code = daily_value("weather_code")
+        precipitation = daily_value("precipitation_probability_max")
+
+        if low_temp is None or high_temp is None or weather_code is None:
+            return "Для прогноза на завтра сейчас не хватает данных. Попробуй посмотреть прогноз чуть позже."
+
+        sky = _describe(int(weather_code))
+        forecast = (
+            f"Завтра ожидается {sky}, температура примерно от "
+            f"{round(float(low_temp))} до {round(float(high_temp))}°."
+        )
+        if precipitation is not None:
+            forecast += f" Вероятность осадков — до {round(float(precipitation))}%."
+        return forecast
+
+    temp = round(float(current.get("temperature_2m", 0)))
+    wind = round(float(current.get("wind_speed_10m", 0)))
     sky = _describe(int(current.get("weather_code", -1)))
     return f"Сейчас около {temp}°, {sky}, ветер примерно {wind} м/с."
 
