@@ -850,7 +850,7 @@ class Memory:
     # СВОДКА О ПОЛЬЗОВАТЕЛЕ
     # ========================================================
 
-    def get_user_summary(self, user_id):
+    def get_user_summary(self, user_id, peer_id=None):
 
         user = self.get_user(user_id)
 
@@ -864,7 +864,8 @@ class Memory:
             "preferences": self.get_all_preferences(user_id),
             "recent_messages": self.get_history(
                 user_id,
-                limit=10
+                limit=10,
+                peer_id=peer_id,
             )
         }
 
