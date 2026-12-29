@@ -39,6 +39,7 @@ from core.liveliness import liveliness_reply
 from core.topic_reactions import topic_reply, fluttershy_profile_reply
 from core.adult_topics import adult_topic_reply
 from core.interjections import interjection_reply
+from core.dialogue_variations import DIALOGUE_VARIATIONS
 
 
 
@@ -234,6 +235,11 @@ DIALOGUES = {
 
 
 for _intent, _lines in EXTRA_DIALOGUES.items():
+    DIALOGUES.setdefault(_intent, []).extend(_lines)
+
+# Расширенные варианты основных интентов подключаются отдельно, чтобы
+# не смешивать общие реплики с фактологическими и тематическими ответами.
+for _intent, _lines in DIALOGUE_VARIATIONS.items():
     DIALOGUES.setdefault(_intent, []).extend(_lines)
 
 
