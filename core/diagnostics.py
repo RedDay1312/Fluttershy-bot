@@ -1,6 +1,7 @@
 """Кольцевая диагностика последней обработки сообщений."""
 
 from collections import deque
+from contextvars import ContextVar
 from datetime import datetime
 from itertools import count
 from threading import RLock
@@ -14,6 +15,7 @@ class DiagnosticStore:
         self._traces = deque(maxlen=self.max_traces)
         self._counter = count(1)
         self._lock = RLock()
+        self._current_trace = ContextVar(f"diagnostic_trace_{id(self)}", default=None)
 
     def begin(self, text="", user_id=None, peer_id=None, username=None):
         trace_id = next(self._counter)
@@ -31,6 +33,7 @@ class DiagnosticStore:
         }
         with self._lock:
             self._traces.append(item)
+        self._current_trace.set(trace_id)
         self.event("input", "received", {
             "length": item["input_length"],
             "has_question_mark": "?" in str(text or ""),
@@ -40,12 +43,9 @@ class DiagnosticStore:
     def event(self, stage, status="ok", details=None, trace_id=None):
         with self._lock:
             item = None
-            if trace_id is not None:
-                item = next((entry for entry in reversed(self._traces) if entry["id"] == trace_id), None)
-            elif self._traces:
-                candidate = self._traces[-1]
-                if candidate["finished_at"] is None:
-                    item = candidate
+            active_trace_id = trace_id if trace_id is not None else self._current_trace.get()
+            if active_trace_id is not None:
+                item = next((entry for entry in reversed(self._traces) if entry["id"] == active_trace_id), None)
             if item is None:
                 return False
             item["events"].append({
@@ -70,6 +70,8 @@ class DiagnosticStore:
                 "status": str(result),
                 "details": details or {},
             })
+            if self._current_trace.get() == trace_id:
+                self._current_trace.set(None)
             return True
 
     def latest(self, limit=1):
