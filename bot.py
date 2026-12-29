@@ -258,7 +258,6 @@ def save_action_exchange(
 ):
     """Сохраняет обычную !команду или RP-действие как полноценный ход диалога."""
     record_chat(peer_id, username, user_text)
-    diagnostics.event("memory", "user_message_saved", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
     save_user_message(
         user_id,
         peer_id,
@@ -479,6 +478,7 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
         decision.intent,
         decision.emotion,
     )
+    diagnostics.event("memory", "user_message_saved", {"intent": decision.intent, "emotion": decision.emotion}, trace_id)
 
     try:
         personality_engine.update_from_interaction(
