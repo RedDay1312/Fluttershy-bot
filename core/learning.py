@@ -161,6 +161,20 @@ def find_marker(
     return None
 
 
+def marker_is_negated(text: str, marker: str) -> bool:
+    """Return True when an apparent positive marker is preceded by a negation."""
+    normalized = clean_text(text)
+    index = normalized.find(marker)
+    if index < 0:
+        return False
+
+    prefix = normalized[:index].rstrip()
+    return bool(re.search(
+        r"\b(?:не(?:\s+(?:очень|особо|слишком))?|никогда\s+не|совсем\s+не|больше\s+не)\s*$",
+        prefix,
+    ))
+
+
 def extract_after_marker(
     text: str,
     marker: str
@@ -279,7 +293,7 @@ class LearningEngine:
             INTEREST_MARKERS
         )
 
-        if not marker:
+        if not marker or marker_is_negated(text, marker):
             return []
 
         value = extract_after_marker(
