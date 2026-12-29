@@ -40,5 +40,5 @@ class OllamaClientTests(unittest.TestCase):
         post.assert_called_once()
 
 
-if not __name__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
