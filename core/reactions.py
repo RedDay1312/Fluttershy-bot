@@ -6,6 +6,8 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
+from core.diagnostics import diagnostics
+
 from config import (
     BOT_NAME,
     BOT_ALIASES,
@@ -270,6 +272,13 @@ class ReactionEngine:
         # Определяем намерение и эмоцию
         intent, confidence = self.detect_intent(text)
         emotion = self.detect_emotion(text)
+        diagnostics.event("reaction_analysis", "classified", {
+            "intent": intent,
+            "intent_confidence": confidence,
+            "emotion": emotion,
+            "addressed_by_name": self.is_addressed(normalized),
+            "direct_message": bool(is_direct_message),
+        })
 
         now = time.time()
 
@@ -281,11 +290,16 @@ class ReactionEngine:
             traffic.popleft()
         # Много сообщений за полминуты — она в толпе, а не в диалоге.
         crowded = len(traffic) >= 8
+        diagnostics.event("chat_activity", "crowded" if crowded else "normal", {
+            "messages_in_40_seconds": len(traffic),
+            "quiet_hours": self.is_quiet_hours(),
+        })
 
         # Личные сообщения обрабатываются отдельно: они всегда адресованы боту.
         # Проверяем их до общего флага addressed, иначе ветка private_message
         # недостижима, поскольку is_direct_message уже включён в addressed.
         if is_direct_message:
+            diagnostics.event("reaction_rule", "matched", {"rule": "private_message"})
             return ReactionDecision(
                 True,
                 "private_message",
@@ -298,6 +312,7 @@ class ReactionEngine:
         # Прямое упоминание в групповой беседе имеет высший приоритет.
         if addressed:
             self.peer_last_reply[peer_id] = now
+            diagnostics.event("reaction_rule", "matched", {"rule": "direct_address"})
             return ReactionDecision(
                 True,
                 "direct_address",
@@ -312,12 +327,25 @@ class ReactionEngine:
         if event_chance:
             quiet_gap = GROUP_GAP.get(event, 40)
             since_event = now - self.peer_event_reply.get(peer_id, 0)
+            diagnostics.event("sharp_event_check", "eligible" if since_event >= quiet_gap else "cooldown", {
+                "event": event,
+                "chance_room": event_chance[0],
+                "chance_busy": event_chance[1],
+                "seconds_since_last_event_reply": round(since_event, 2),
+                "cooldown_seconds": quiet_gap,
+            })
             if since_event >= quiet_gap:
                 room, busy = event_chance
                 chance = busy if crowded else room
                 if self.is_quiet_hours():
                     chance *= 0.35
-                if random.random() < chance:
+                event_roll = random.random()
+                diagnostics.event("sharp_event_roll", "triggered" if event_roll < chance else "not_triggered", {
+                    "event": event,
+                    "chance": round(chance, 4),
+                    "roll": round(event_roll, 4),
+                })
+                if event_roll < chance:
                     self.peer_event_reply[peer_id] = now
                     self.peer_last_reply[peer_id] = now
                     return ReactionDecision(
@@ -332,6 +360,11 @@ class ReactionEngine:
         # После своей реплики она молчит, пока её снова не позовут.
         since_reply = now - self.peer_last_reply.get(peer_id, 0)
         if since_reply < (50 if crowded else 25):
+            diagnostics.event("reaction_rule", "blocked", {
+                "rule": "peer_just_spoke",
+                "seconds_since_reply": round(since_reply, 2),
+                "required_seconds": 50 if crowded else 25,
+            })
             return ReactionDecision(
                 False,
                 "peer_just_spoke",
@@ -347,12 +380,23 @@ class ReactionEngine:
             and InterjectionEngine.is_active_discussion(chat_history, text)
         ):
             since_interjection = now - self.peer_interjection_time.get(peer_id, 0)
+            diagnostics.event("interjection_check", "eligible" if since_interjection >= 180 else "cooldown", {
+                "opportunity_detected": True,
+                "active_discussion": True,
+                "seconds_since_last": round(since_interjection, 2),
+                "cooldown_seconds": 180,
+            })
             if since_interjection >= 180:
                 interjection_chance = 0.36 if not crowded else 0.18
                 if self.is_quiet_hours():
                     interjection_chance *= 0.35
+                interjection_roll = random.random()
+                diagnostics.event("interjection_roll", "triggered" if interjection_roll < interjection_chance else "not_triggered", {
+                    "chance": round(interjection_chance, 4),
+                    "roll": round(interjection_roll, 4),
+                })
 
-                if random.random() < interjection_chance:
+                if interjection_roll < interjection_chance:
                     self.peer_interjection_time[peer_id] = now
                     self.peer_last_reply[peer_id] = now
                     return ReactionDecision(
@@ -434,7 +478,17 @@ class ReactionEngine:
         chance = max(0.0, min(0.16 if crowded else 0.28, chance))
 
         # Случайное решение
-        if random.random() < chance:
+        passive_roll = random.random()
+        diagnostics.event("passive_reaction", "triggered" if passive_roll < chance else "not_triggered", {
+            "final_chance": round(chance, 4),
+            "roll": round(passive_roll, 4),
+            "intent": intent,
+            "emotion": emotion,
+            "crowded": crowded,
+            "question": self.is_question(text),
+            "classifier_confidence": round(confidence, 4),
+        })
+        if passive_roll < chance:
             self.peer_last_reply[peer_id] = now
 
             return ReactionDecision(
