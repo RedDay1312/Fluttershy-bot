@@ -749,15 +749,6 @@ class DialogueEngine:
                 apply_guard=False,
             )
 
-        # Не переключаем обычный разговор на старые шаблонные ответы, если
-        # локальная модель недоступна. Специальные обработчики памяти, погоды,
-        # праздников и безопасности выше продолжают работать.
-        diagnostics.event("dialogue_router", "skipped", {
-            "route": "ollama_unavailable",
-            "legacy_fallback": False,
-        })
-        return None
-
         # Цитата из сообщения, на которое ответили, становится явным
         # контекстом для локального анализатора диалога.
         context_history = list(state.history)[:-1]
@@ -1000,49 +991,13 @@ class DialogueEngine:
             response = mlp_reply
 
         else:
-            response = self.choose_response(intent, user_id, peer_id=peer_id)
-
-            grounded = _diagnostic_call(
-                "ground_open_reply",
-                ground_open_reply,
-                text=text,
-                intent=intent,
-                history=context_history,
-                conversation=ctx,
-                emotion=emotion,
-            )
-            if grounded:
-                response = grounded
-
-            response = self.maybe_add_emotion(response, emotion)
-
-            # Иногда Флаттершай подхватывает тему сообщения, а не только его тип.
-            if not response.rstrip().endswith("?") and random.random() < 0.32:
-                followup = contextual_followup(text)
-                if followup:
-                    response = response.rstrip() + " " + followup
-
-            curiosity = self.personality["curiosity"]
-
-            if (
-                random.random() < curiosity * 0.15
-                and not response.endswith("?")
-                and intent in (
-                    "animal",
-                    "food",
-                    "positive_statement",
-                    "negative_statement",
-                    "unknown",
-                )
-            ):
-                extra_questions = [
-                    "А что ты сам об этом думаешь?",
-                    "Расскажешь мне немного больше?",
-                    "А почему ты так считаешь?",
-                    "Мне интересно узнать подробности...",
-                ]
-
-                response += " " + random.choice(extra_questions)
+            # Не выдаём универсальные заготовки из старого DIALOGUES/GENERIC
+            # только потому, что локальный анализатор не нашёл подходящий ответ.
+            diagnostics.event("dialogue_router", "skipped", {
+                "route": "no_specific_local_match",
+                "generic_fallback": False,
+            })
+            return None
 
 
         memory_callback = None
