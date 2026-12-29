@@ -140,6 +140,10 @@ def guard_reply(reply: str, intent: str = "unknown") -> str:
     if not reply:
         return reply
 
+    # Лишние многоточия и знаки: «.....» → «...», «!..» → «!».
+    reply = re.sub(r"\.{4,}", "...", reply)
+    reply = re.sub(r"([!?])\.{2,}", r"\1", reply)
+
     # Убираем сценические ремарки и бессмысленные кусочки, остальное оставляем.
     cleaned = _STRIP.sub("", reply).strip()
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
