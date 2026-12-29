@@ -8,7 +8,7 @@ from core import ollama_client
 
 class OllamaClientTests(unittest.TestCase):
     @patch.object(ollama_client, "OLLAMA_ENABLED", True)
-    @patch.object(ollama_client, "httpx.post")
+    @patch.object(ollama_client.httpx, "post")
     def test_sends_fluttershy_persona_and_returns_model_reply(self, post):
         response = Mock()
         response.json.return_value = {"message": {"content": "Ой, конечно! ♡"}}
@@ -30,7 +30,7 @@ class OllamaClientTests(unittest.TestCase):
         self.assertIn("Флаттершай", kwargs["json"]["messages"][0]["content"])
 
     @patch.object(ollama_client, "OLLAMA_ENABLED", False)
-    @patch.object(ollama_client, "httpx.post")
+    @patch.object(ollama_client.httpx, "post")
     def test_disabled_returns_none_without_http_request(self, post):
         self.assertIsNone(ollama_client.generate_ollama_response(text="Привет"))
         post.assert_not_called()
