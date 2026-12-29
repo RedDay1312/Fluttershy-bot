@@ -579,12 +579,18 @@ def consider_message(text, user_id, peer_id, username, private=False, addressed_
 
 def get_bot_statistics():
     try:
+        latest_trace = diagnostics.latest(1)
         return {
             "reactions": reaction_engine.get_statistics(),
             "personality": personality_engine.get_debug_info(),
             "database": memory.get_statistics(),
             "context": context_engine.get_statistics(),
-            "diagnostics": {"stored_traces": len(diagnostics.latest(50)), "latest": diagnostics.latest(1)},
+            "diagnostics": {
+                "stored_traces": len(diagnostics.latest(50)),
+                "latest_trace_id": latest_trace[0]["id"] if latest_trace else None,
+                "latest_result": latest_trace[0]["result"] if latest_trace else None,
+                "latest_duration_ms": latest_trace[0]["duration_ms"] if latest_trace else None,
+            },
         }
     except Exception as error:
         log(f"Ошибка получения статистики: {error}")
